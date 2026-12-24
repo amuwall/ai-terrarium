@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"ai-terrarium/internal/httpapi"
@@ -30,7 +31,7 @@ func Serve(ctx context.Context, c Config) (err error) {
 	}
 	defer func() { err = errors.Join(err, s.Close()) }()
 	srv := &http.Server{
-		Handler:           httpapi.New(world.Service{Store: s}, c.RateLimit),
+		Handler:           httpapi.New(world.Service{Store: s, Model: &world.Model{URL: os.Getenv("TERRARIUM_AI_URL"), Key: os.Getenv("TERRARIUM_AI_KEY"), Name: os.Getenv("TERRARIUM_AI_MODEL")}}, c.RateLimit),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

@@ -1,15 +1,53 @@
+export interface Animal {
+  Name: string
+  Kind: string
+  Trait: string
+  Action: string
+  Pos: number
+  Age: number
+  Health: number
+  Hunger: number
+  Energy: number
+  Mood: number
+  Affinity: number
+  Friends: Record<string, number>
+  Diary: string[]
+  Memory: string
+  Plan: string
+}
+export interface Game {
+  Revision: number
+  Tick: number
+  Tiles: string[]
+  Animals: Animal[]
+  Events: string[]
+  AI: string
+}
 export interface World {
   id: number
   name: string
 }
-
-export async function createWorld(name: string): Promise<World> {
-  const response = await fetch('/api/worlds', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
-  })
-  if (response.status === 429) throw new Error('操作过于频繁，请稍后再试。')
-  if (!response.ok) throw new Error('未能创建世界，请检查本地服务。')
-  return response.json()
+async function request<T>(path: string, data?: unknown): Promise<T> {
+  const r = await fetch(
+    '/api/worlds' + path,
+    data
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        }
+      : {},
+  )
+  const result = await r.json()
+  if (!r.ok) throw new Error(result.error)
+  return result
 }
+export const create = (name: string) => request<World>('', { name })
+export const load = (id: number) => request<World>('/' + id)
+export const game = (
+  id: number,
+  Revision?: number,
+  Tool?: string,
+  Cell?: number,
+) =>
+  request<Game>('/' + id + '/game', Tool ? { Revision, Tool, Cell } : undefined)

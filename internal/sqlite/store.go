@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -64,7 +65,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	}
 	if err == nil {
 		err = s.write(ctx, func(tx *sql.Tx) error {
-			_, e := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS worlds(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+			_, e := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS worlds(id INTEGER PRIMARY KEY, name TEXT NOT NULL); CREATE TABLE IF NOT EXISTS saves(id INTEGER PRIMARY KEY, revision INTEGER NOT NULL, state TEXT NOT NULL)")
 			return e
 		})
 	}
@@ -165,4 +166,41 @@ func (s *Store) Get(ctx context.Context, id int64) (world.World, error) {
 		err = world.ErrMissing
 	}
 	return w, err
+}
+
+func (s *Store) Load(ctx context.Context, id int64) (world.Game, error) {
+	var raw sql.NullString
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT state FROM worlds LEFT JOIN saves USING(id) WHERE id=?", id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return world.Game{}, world.ErrMissing
+	}
+	if err != nil {
+		return world.Game{}, err
+	}
+	if !raw.Valid {
+		return world.NewGame(), nil
+	}
+	var g world.Game
+	err = json.Unmarshal([]byte(raw.String), &g)
+	return g, err
+}
+func (s *Store) Save(ctx context.Context, id int64, g world.Game) error {
+	raw, err := json.Marshal(g)
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `INSERT INTO saves(id,revision,state)
+ SELECT id,?,? FROM worlds WHERE id=?
+ ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,state=excluded.state
+ WHERE saves.revision=excluded.revision-1`, g.Revision, string(raw), id)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err == nil && n != 1 {
+			return world.ErrConflict
+		}
+		return err
+	})
 }

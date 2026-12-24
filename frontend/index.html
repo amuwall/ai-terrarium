@@ -2,35 +2,60 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AI Terrarium · 我的世界</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI Terrarium · 生态沙盒</title>
   </head>
   <body>
     <header>
-      <strong>
-        <svg aria-hidden="true" viewBox="0 0 16 16">
-          <path fill="#254d39" d="M8 6V3h2V2h5v5h-2v2H9v4h4v2H3v-2h4v-3H3V8H1V3h4v1h2v2z"/>
-          <path fill="#94c65c" d="M9 7V4h2V3h3v3h-2v1zM2 5h3v1h1v2H4V7H2z"/>
-        </svg>
-        AI Terrarium
-      </strong>
-      <span class="local">单机模式</span>
+      <nav>
+        <b><i></i>AI Terrarium</b><small id="saved"></small
+        ><button id="world">我的世界 ▾</button>
+      </nav>
     </header>
     <main>
-      <div id="landscape" role="img" aria-label="像素草地上的白兔和池塘"></div>
       <section>
-        <div>
-          <h1>创建世界</h1>
-          <p id="hint">为你的第一片草地取个名字。</p>
+        <div class="bar">
+          <strong id="time"></strong>
+          <div>
+            <button id="pause">Ⅱ　暂停</button><button id="speed">1×</button>
+          </div>
         </div>
-        <form aria-label="创建世界">
-          <input name="name" aria-label="世界名称" placeholder="世界名称" required autocomplete="off" />
-          <button>创建世界 <span aria-hidden="true">→</span></button>
-        </form>
-        <output aria-live="polite"></output>
+        <div id="landscape"></div>
+        <div id="tools"></div>
+        <div class="hint"><span id="hint"></span><span id="ai"></span></div>
       </section>
+      <aside>
+        <div class="title">生物观察 <small id="count"></small></div>
+        <div id="animals"></div>
+        <div id="info"></div>
+        <div class="tabs">
+          <button id="events">生态动态</button
+          ><button id="story">Life Story</button>
+        </div>
+        <div id="log"></div>
+      </aside>
     </main>
-    <footer>目前仅保存世界名称，场景为画面预览。</footer>
+    <dialog>
+      <h2>世界存档</h2>
+      <p id="current"></p>
+      <div id="recent"></div>
+      <form id="create-form">
+        <label
+          >新世界名称<input id="name" maxlength="64" value="晨露草地" /></label
+        ><button type="submit" id="create">创建世界</button>
+      </form>
+      <form id="load-form">
+        <label
+          >已有世界编号<input
+            id="id"
+            type="number"
+            min="1"
+            placeholder="输入编号" /></label
+        ><button type="submit" id="open">读取存档</button>
+      </form>
+      <p id="error"></p>
+      <button type="button" id="close">返回</button>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

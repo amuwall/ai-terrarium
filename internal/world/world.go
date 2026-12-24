@@ -11,6 +11,8 @@ type World struct {
 	Name string `json:"name"`
 }
 type Store interface {
+	Load(context.Context, int64) (Game, error)
+	Save(context.Context, int64, Game) error
 	Create(context.Context, string) (World, error)
 	Get(context.Context, int64) (World, error)
 }
@@ -18,7 +20,10 @@ type Store interface {
 var ErrMissing = errors.New("world not found")
 var ErrInvalid = errors.New("expected 1 to 64 characters")
 
-type Service struct{ Store }
+type Service struct {
+	Store
+	Model *Model
+}
 
 func (s Service) Create(ctx context.Context, name string) (World, error) {
 	name = strings.TrimSpace(name)
