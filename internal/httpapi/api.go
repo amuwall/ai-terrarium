@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,20 +14,10 @@ import (
 	"ai-terrarium/internal/world"
 )
 
-//go:embed web
-var assets embed.FS
-
 func New(service world.Service, n int) http.Handler {
 	r := gin.New()
 	r.Use(gin.Recovery())
-	r.GET("/", func(c *gin.Context) {
-		page, err := assets.ReadFile("web/index.html")
-		if err != nil {
-			c.Status(500)
-			return
-		}
-		c.Data(200, "text/html; charset=utf-8", page)
-	})
+	registerWeb(r)
 	api := r.Group("/api")
 	if n > 0 {
 		limiter := rate.NewLimiter(rate.Limit(n), n)

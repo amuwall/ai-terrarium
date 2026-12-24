@@ -254,18 +254,22 @@ AI 根据真实发生的游戏事件，将重要经历转化成自然语言故�
 
 ## 7. 技术架构
 
-建议采用轻量化 Web 技术栈。
+### 当前实现
 
-| 模块 | 技术 |
+前后端在同一仓库开发，构建后由 Go 服务直接提供浏览器页面。运行与联调步骤见 [README](../README.md)。
+
+| 模块 | 技术与用途 |
 |---|---|
-| 游戏引擎 | Phaser 3 |
-| 开发语言 | TypeScript |
-| UI | React 或原生 HTML/CSS |
-| 游戏数据 | JSON |
-| 本地存储 | IndexedDB |
-| AI 接口 | OpenAI-compatible API |
-| 本地 AI 服务 | Golang |
-| 游戏资源 | Pixel Art / Sprite Sheets |
+| 前端 | TypeScript 7 严格模式、原生 HTML/CSS，使用 Vite 8 构建 |
+| 场景 | Phaser 3 绘制静态像素草地，尚未接入生态模拟 |
+| 本地服务 | Go 和 Gin 提供 JSON API，使用 `embed.FS` 嵌入页面和资源 |
+| 本地存储 | SQLite 保存世界 ID 和名称 |
+
+### 后续计划
+
+- 完整模拟进度由 Go 后端保存到本机 SQLite 数据库。前端通过 API 保存和加载存档。读档时，世界时间、环境资源、生物状态、记忆和关系应恢复到同一模拟时刻。
+- 计划由 Go 本地服务对接兼容 OpenAI API 的模型。
+- 计划使用像素风精灵图集表现生物动作。
 
 ## 8. MVP 开发范围
 

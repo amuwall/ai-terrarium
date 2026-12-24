@@ -2,18 +2,17 @@
 
 *A Tiny World Full of Life.*
 
-AI Terrarium 是一款构思中的 2D 像素风生态模拟沙盒游戏。你在浏览器里种下一片草地、挖出一方池塘，再引入几种小动物。接下来，放下鼠标，看看它们会去哪里、遇见谁，又会记住什么。
+AI Terrarium 是一款开发中的 2D 像素风生态模拟沙盒游戏。你在浏览器里种下一片草地、挖出一方池塘，再引入几种小动物。接下来，放下鼠标，看看它们会去哪里、遇见谁，又会记住什么。
 
-**项目进度**　单机 Go 服务已可运行，支持创建和查询世界名称。生态模拟、游戏画面和 AI 仍在设计中。下文介绍计划中的玩法和技术方案，完整设计见[创意文档](docs/creativity.md)。
+**项目进度**　单机 Go 服务已内置前端，支持预览像素场景、创建和查询世界名称。生态模拟和 AI 仍在设计中。下文介绍计划中的玩法和技术方案，完整设计见[创意文档](docs/creativity.md)。
 
 ## 在 Linux 上运行
 
-构建需要 Go 1.27.5、Make、GCC 和静态 libc 开发库。首次构建需要下载 Go 模块。SQLite 源码由 go-sqlite3 通过 CGO 编入单个可执行文件，无需安装数据库服务。
+完整构建需要 Go 1.27.5、Make、GCC、静态 libc 开发库、Node.js（20.19+ 的 20.x 或 22.12 及以上）和 npm。首次构建需要下载 Go 模块和 npm 依赖。SQLite 源码由 go-sqlite3 通过 CGO 编入单个可执行文件，无需安装数据库服务。
 
 ```sh
-make test
-go vet ./...
-make build
+make test build
+go vet -tags frontend ./...
 ./ai-terrarium --help
 ./ai-terrarium serve --config configs/example.yaml
 ```
@@ -29,6 +28,30 @@ curl http://127.0.0.1:8080/api/worlds/1
 
 检查命令以只读方式核对 SQLite 完整性和世界表结构。数据库缺失或结构不兼容时会报错。项目不执行版本迁移。
 
+### 前端开发
+
+前端使用 TypeScript 7 严格模式，当前[锁文件](frontend/package-lock.json)固定为 7.1.2。Vite 8 负责开发服务器和生产构建，无需全局安装 TypeScript 或 Vite。更多开发约定见[仓库贡献指南](AGENTS.md)。
+
+在仓库根目录打开两个终端。第一个运行 Go API，无需先构建前端。
+
+```sh
+go run ./cmd/app serve
+```
+
+第二个启动 Vite，首次运行会按锁文件安装依赖。打开 http://127.0.0.1:5173/ 预览，修改源码后浏览器自动更新。
+
+```sh
+make dev
+```
+
+Vite 将 `/api` 转发到本机 8080 端口。如果 Go 监听其他地址，使用 `API_TARGET=http://127.0.0.1:9000 make dev`。开发代理会写入当前 Go 服务的数据库。需要隔离时可在启动 Go 时加 `--db dev.db`。
+
+- `frontend/index.html`、`frontend/src/main.ts` 和 `frontend/src/style.css` 负责页面、表单和样式。
+- `frontend/src/api/` 封装同源 HTTP 请求，`frontend/src/game/` 存放 Phaser 3 场景。当前草地预览与存档数据相互独立。
+- `make frontend` 执行 TypeScript 类型检查和 Vite 构建。安装依赖后，单独检查类型可运行 `npm --prefix frontend run check`。输出目录 `internal/httpapi/web/dist/` 每次构建都会清空重建，不能在其中维护源码。
+- `make test` 构建前端后执行带竞态检测的 Go 测试，覆盖嵌入资源。只开发后端时可用 `go test -race ./...`。
+- `make build` 启用 `frontend` 构建标签，将 HTML、脚本和样式嵌入 `ai-terrarium`。发布时只需复制这一个文件。普通 `go run ./cmd/app serve` 的首页仅显示开发提示。
+
 ### 配置与目录
 
 优先级从高到低为命令行、环境变量、[YAML 配置](configs/example.yaml)、默认值。用 `--config` 或 `AI_TERRARIUM_CONFIG` 指定文件，默认不加载文件。
@@ -42,7 +65,7 @@ curl http://127.0.0.1:8080/api/worlds/1
 限流采用全局令牌桶，每秒补充指定数量的令牌，容量等于每秒速率。0 关闭限流。仅 API 请求消耗令牌。服务没有登录验证，建议仅监听本机。
 
 - `cmd/app` 处理命令、配置与退出信号，`internal/app` 管理 HTTP 服务和数据库生命周期。
-- `internal/httpapi` 提供 Gin 路由并嵌入 `web/` 首页，`internal/world` 定义业务规则与存储接口。
+- `internal/httpapi` 提供 Gin 路由并嵌入前端构建产物，`internal/world` 定义业务规则与存储接口。
 - `internal/sqlite` 管理读写连接、建表、检查和事务。服务每分钟执行一次被动 WAL 检查点。
 - `configs/` 存放配置示例，`deploy/` 存放可选的部署和恢复文件。
 
@@ -97,7 +120,9 @@ curl http://127.0.0.1:8080/api/worlds/1
 - **AI 层**生成人格、整理记忆、提出行动建议，并依据引擎核实的事实撰写生态事件和生命日记。
 - **交互层**让玩家布置环境、与生物互动、观察关系变化，或翻阅某只动物的日记。
 
-游戏计划在浏览器本地运行，优先支持桌面端，兼顾移动端。初步方案采用 TypeScript 和 Phaser 3，使用 IndexedDB 保存进度，通过 Go 本地服务对接兼容 OpenAI API 的模型，方便玩家自行选择模型。技术选型尚未确定。
+游戏计划在浏览器本地运行，优先支持桌面端，兼顾移动端。前端采用 TypeScript 7、Phaser 3 和原生 HTML/CSS，后续计划通过 Go 服务对接兼容 OpenAI API 的模型。
+
+当前 SQLite 仅保存世界 ID 和名称。首版将由 Go 后端把完整模拟进度保存在本机 SQLite 数据库中，玩家再次打开世界时可从上次存档继续。
 
 ## 许可证
 

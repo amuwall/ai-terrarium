@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Terrarium · 我的世界</title>
+  </head>
+  <body>
+    <header>
+      <strong>
+        <svg aria-hidden="true" viewBox="0 0 16 16">
+          <path fill="#254d39" d="M8 6V3h2V2h5v5h-2v2H9v4h4v2H3v-2h4v-3H3V8H1V3h4v1h2v2z"/>
+          <path fill="#94c65c" d="M9 7V4h2V3h3v3h-2v1zM2 5h3v1h1v2H4V7H2z"/>
+        </svg>
+        AI Terrarium
+      </strong>
+      <span class="local">单机模式</span>
+    </header>
+    <main>
+      <div id="landscape" role="img" aria-label="像素草地上的白兔和池塘"></div>
+      <section>
+        <div>
+          <h1>创建世界</h1>
+          <p id="hint">为你的第一片草地取个名字。</p>
+        </div>
+        <form aria-label="创建世界">
+          <input name="name" aria-label="世界名称" placeholder="世界名称" required autocomplete="off" />
+          <button>创建世界 <span aria-hidden="true">→</span></button>
+        </form>
+        <output aria-live="polite"></output>
+      </section>
+    </main>
+    <footer>目前仅保存世界名称，场景为画面预览。</footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
