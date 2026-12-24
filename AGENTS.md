@@ -4,7 +4,7 @@
 
 AI Terrarium 是在浏览器中运行的单机像素风生态模拟沙盒游戏。Phaser 呈现交互地图，Go 引擎推进生态模拟并通过 SQLite 保存快照。可选模型配置见 README。
 
-- [README](README.md) 说明当前功能、环境搭建、启动和部署方式。
+- [README](README.md) 说明当前功能、环境搭建、构建和启动方式。
 - [创意文档](docs/creativity.md) 定义模拟规则、AI 职责、首版（MVP）物种和后续规划。
 - [LICENSE](LICENSE) 包含 MIT 许可证全文。
 
@@ -17,7 +17,7 @@ AI Terrarium 是在浏览器中运行的单机像素风生态模拟沙盒游戏�
 - `internal/httpapi/` 负责 Gin 路由、输入校验、错误映射和静态资源。修改资源路由时，确保缺失的资源和未知 API 返回 404。
 - `internal/world/` 定义业务规则和存储接口，保持独立于 Gin 和 SQLite 驱动。
 - `internal/sqlite/` 使用 `database/sql` 和 `mattn/go-sqlite3`，通过 CGO 编入 SQLite。保持读写池分离、写事务串行化和每条物理连接的 PRAGMA 设置。当前直接初始化表结构，不使用 ORM 或版本迁移。
-- `configs/` 存放配置示例，`deploy/` 存放 systemd 单元、可选的 Litestream 配置和恢复脚本。
+- `configs/` 存放配置示例。
 
 ## 模拟进度与存档
 

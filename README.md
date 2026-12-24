@@ -78,13 +78,7 @@ GAME_URL=http://127.0.0.1:8080 VIEW_WIDTH=390 npm --prefix frontend run test:bro
 - `cmd/app` 处理命令、配置与退出信号，`internal/app` 管理 HTTP 服务和数据库生命周期。
 - `internal/httpapi` 提供 Gin 路由并嵌入前端构建产物，`internal/world` 定义业务规则与存储接口。
 - `internal/sqlite` 管理读写连接、建表、检查和事务。服务每分钟执行一次被动 WAL 检查点。
-- `configs/` 存放配置示例，`deploy/` 存放可选的部署和恢复文件。
-
-### 可选的 systemd 与备份
-
-使用 [systemd 单元](deploy/ai-terrarium.service) 前创建系统用户 `ai-terrarium`，将程序安装到 `/usr/local/bin/ai-terrarium`，示例配置放到 `/etc/ai-terrarium.yaml`，单元文件放到 `/etc/systemd/system/`。执行 `systemctl daemon-reload` 和 `systemctl enable --now ai-terrarium`。默认数据目录为 `/var/lib/ai-terrarium`。
-
-如需备份，另装 Litestream，将[配置](deploy/litestream.yml)放到 `/etc/litestream.yml`，准备可写的备份挂载点 `/mnt/backup`，以同一用户运行 `litestream replicate`。恢复前停止 API 和复制进程，保留原数据库及其所有旁文件的副本并将它们移出数据目录，再以同一用户执行[恢复脚本](deploy/restore.sh)。脚本拒绝覆盖已有数据库，恢复后自动检查。检查成功后再启动服务。
+- `configs/` 存放配置示例。
 
 ## 玩法设想 · 同一片草地上的两只兔子
 
