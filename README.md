@@ -4,7 +4,53 @@
 
 AI Terrarium 是一款构思中的 2D 像素风生态模拟沙盒游戏。你在浏览器里种下一片草地、挖出一方池塘，再引入几种小动物。接下来，放下鼠标，看看它们会去哪里、遇见谁，又会记住什么。
 
-**项目进度**　目前处于设计阶段，仓库中尚无可运行的游戏代码。下文介绍计划中的玩法和技术方案，完整设计见[创意文档](docs/creativity.md)。
+**项目进度**　单机 Go 服务已可运行，支持创建和查询世界名称。生态模拟、游戏画面和 AI 仍在设计中。下文介绍计划中的玩法和技术方案，完整设计见[创意文档](docs/creativity.md)。
+
+## 在 Linux 上运行
+
+构建需要 Go 1.27.5、Make、GCC 和静态 libc 开发库。首次构建需要下载 Go 模块。SQLite 源码由 go-sqlite3 通过 CGO 编入单个可执行文件，无需安装数据库服务。
+
+```sh
+make test
+go vet ./...
+make build
+./ai-terrarium --help
+./ai-terrarium serve --config configs/example.yaml
+```
+
+打开 http://127.0.0.1:8080/ 创建世界，或在另一个终端运行以下命令。首次启动会在工作目录创建数据库。按 Ctrl+C 停机。
+
+```sh
+curl -H 'Content-Type: application/json' -d '{"name":"草地"}' http://127.0.0.1:8080/api/worlds
+# 将 1 换成创建时返回的 id
+curl http://127.0.0.1:8080/api/worlds/1
+./ai-terrarium api db check --db ai-terrarium.db
+```
+
+检查命令以只读方式核对 SQLite 完整性和世界表结构。数据库缺失或结构不兼容时会报错。项目不执行版本迁移。
+
+### 配置与目录
+
+优先级从高到低为命令行、环境变量、[YAML 配置](configs/example.yaml)、默认值。用 `--config` 或 `AI_TERRARIUM_CONFIG` 指定文件，默认不加载文件。
+
+| 参数 | 环境变量 | YAML 字段 | 默认值 |
+|---|---|---|---|
+| `--listen` | `AI_TERRARIUM_LISTEN` | `listen` | `127.0.0.1:8080` |
+| `--db` | `AI_TERRARIUM_DB` | `db` | `ai-terrarium.db` |
+| `--rate-limit` | `AI_TERRARIUM_RATE_LIMIT` | `rate-limit` | 60 |
+
+限流采用全局令牌桶，每秒补充指定数量的令牌，容量等于每秒速率。0 关闭限流。仅 API 请求消耗令牌。服务没有登录验证，建议仅监听本机。
+
+- `cmd/app` 处理命令、配置与退出信号，`internal/app` 管理 HTTP 服务和数据库生命周期。
+- `internal/httpapi` 提供 Gin 路由并嵌入 `web/` 首页，`internal/world` 定义业务规则与存储接口。
+- `internal/sqlite` 管理读写连接、建表、检查和事务。服务每分钟执行一次被动 WAL 检查点。
+- `configs/` 存放配置示例，`deploy/` 存放可选的部署和恢复文件。
+
+### 可选的 systemd 与备份
+
+使用 [systemd 单元](deploy/ai-terrarium.service) 前创建系统用户 `ai-terrarium`，将程序安装到 `/usr/local/bin/ai-terrarium`，示例配置放到 `/etc/ai-terrarium.yaml`，单元文件放到 `/etc/systemd/system/`。执行 `systemctl daemon-reload` 和 `systemctl enable --now ai-terrarium`。默认数据目录为 `/var/lib/ai-terrarium`。
+
+如需备份，另装 Litestream，将[配置](deploy/litestream.yml)放到 `/etc/litestream.yml`，准备可写的备份挂载点 `/mnt/backup`，以同一用户运行 `litestream replicate`。恢复前停止 API 和复制进程，保留原数据库及其所有旁文件的副本并将它们移出数据目录，再以同一用户执行[恢复脚本](deploy/restore.sh)。脚本拒绝覆盖已有数据库，恢复后自动检查。检查成功后再启动服务。
 
 ## 同一片草地上的两只兔子
 

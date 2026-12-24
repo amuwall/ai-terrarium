@@ -1,0 +1,168 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/url"
+	"path/filepath"
+	"sync"
+
+	sqlite3 "github.com/mattn/go-sqlite3"
+
+	"ai-terrarium/internal/world"
+)
+
+type Store struct {
+	ReadDB, WriteDB *sql.DB
+	mu              sync.Mutex
+}
+
+func init() {
+	sql.Register("terrarium", &sqlite3.SQLiteDriver{ConnectHook: func(c *sqlite3.SQLiteConn) error {
+		_, err := c.Exec(`PRAGMA synchronous=NORMAL;
+ PRAGMA mmap_size=134217728;
+ PRAGMA cache_size=-32000;
+ PRAGMA wal_autocheckpoint=0;`, nil)
+		return err
+	}})
+}
+
+func pool(path string, write bool) (*sql.DB, error) {
+	if path == "" {
+		return nil, errors.New("empty database path")
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	u := url.URL{Scheme: "file", Path: abs, RawQuery: "mode=ro&_query_only=on"}
+	n := 6
+	if write {
+		u.RawQuery = "mode=rwc&_txlock=immediate&_journal_mode=WAL"
+		n = 1
+	}
+	db, err := sql.Open("terrarium", u.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(n)
+	db.SetMaxIdleConns(n)
+	return db, nil
+}
+
+func Open(ctx context.Context, path string) (*Store, error) {
+	w, err := pool(path, true)
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{WriteDB: w}
+	var mode string
+	if err = w.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err == nil && mode != "wal" {
+		err = fmt.Errorf("expected WAL, got %s", mode)
+	}
+	if err == nil {
+		err = s.write(ctx, func(tx *sql.Tx) error {
+			_, e := tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS worlds(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+			return e
+		})
+	}
+	if err == nil {
+		s.ReadDB, err = pool(path, false)
+	}
+	if err == nil {
+		err = validate(ctx, s.ReadDB)
+	}
+	if err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func validate(ctx context.Context, db *sql.DB) error {
+	// INSERT omits id, so it must alias rowid. An inline INTEGER PRIMARY KEY
+	// DESC has a separate primary-key index even on a rowid table.
+	const query = `
+		SELECT EXISTS (
+			SELECT 1 FROM pragma_table_list('worlds')
+			WHERE schema = 'main' AND type = 'table' AND wr = 0
+		) AND NOT EXISTS (
+			SELECT 1 FROM pragma_index_list('worlds') WHERE origin = 'pk'
+		) AND count(*) = 2
+		AND count(*) FILTER (WHERE name = 'id' AND upper(type) = 'INTEGER' AND pk = 1) = 1
+		AND count(*) FILTER (WHERE name = 'name' AND upper(type) = 'TEXT' AND "notnull" = 1 AND pk = 0) = 1
+		FROM pragma_table_info('worlds')`
+	var valid bool
+	if err := db.QueryRowContext(ctx, query).Scan(&valid); err != nil {
+		return err
+	}
+	if !valid {
+		return errors.New("missing or incompatible worlds table")
+	}
+	return nil
+}
+
+func Check(ctx context.Context, path string) error {
+	db, err := pool(path, false)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var status string
+	if err = db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&status); err != nil {
+		return err
+	}
+	if status != "ok" {
+		return errors.New(status)
+	}
+	return validate(ctx, db)
+}
+
+func (s *Store) Close() error {
+	var err error
+	if s.ReadDB != nil {
+		err = s.ReadDB.Close()
+	}
+	return errors.Join(err, s.WriteDB.Close())
+}
+
+func (s *Store) write(ctx context.Context, fn func(*sql.Tx) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.WriteDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) Checkpoint(ctx context.Context) error {
+	_, err := s.WriteDB.ExecContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)")
+	return err
+}
+
+func (s *Store) Create(ctx context.Context, name string) (world.World, error) {
+	var id int64
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, "INSERT INTO worlds(name) VALUES (?) RETURNING id", name).Scan(&id)
+	})
+	if err != nil {
+		return world.World{}, err
+	}
+	return world.World{ID: id, Name: name}, nil
+}
+
+func (s *Store) Get(ctx context.Context, id int64) (world.World, error) {
+	var w world.World
+	err := s.ReadDB.QueryRowContext(ctx, "SELECT id,name FROM worlds WHERE id=?", id).Scan(&w.ID, &w.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = world.ErrMissing
+	}
+	return w, err
+}

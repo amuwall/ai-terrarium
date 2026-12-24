@@ -1,0 +1,5 @@
+dbs:
+  - path: /var/lib/ai-terrarium/ai-terrarium.db
+    replica:
+      type: file
+      path: /mnt/backup/ai-terrarium
