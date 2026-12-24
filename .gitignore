@@ -188,6 +188,9 @@ go.work.sum
 .idea/
 .vscode/
 
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+
 /ai-terrarium
 *.db
 *.db-wal
