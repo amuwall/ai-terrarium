@@ -10,7 +10,9 @@ const lifespan = 12 * Day
 const seasonLength = 2 * Day
 
 // The world ID is stable even before the first saved command.
-func Generated(id int64) Game {
+func Generated(id int64) Game { return NewHabitat(id, "") }
+
+func NewHabitat(id int64, mode string) Game {
 	g := baseMap()
 	if id > 0 {
 		g.Seed = uint64(id)
@@ -37,22 +39,25 @@ func Generated(id int64) Game {
 			}
 		}
 	}
-	g.add("小白", "兔子", "胆小", 68)
-	g.add("赤尾", "狐狸", "好奇", 44)
-	g.add("点点", "蝴蝶", "活泼", 38)
-	g.add("小青", "青蛙", "懒惰", 74)
-	g.climate()
+	g.setup(mode)
+	g.forecast()
+	for i := range g.Animals {
+		g.illustrate(&g.Animals[i])
+	}
+	g.discover(g.Animals)
+	g.census()
+	g.checkChallenge(false)
 	return g
 }
 
 func water(t string) bool { return t == "池塘" || t == "河流" }
 
 func (g *Game) habitat(p int) string {
-	if water(g.Tiles[p]) || g.Tiles[p] == "浅滩" {
+	if water(g.Tiles[p]) || g.Tiles[p] == "浅滩" || g.Tiles[p] == "木坝" {
 		return "水域"
 	}
 	for _, q := range neighbors(p) {
-		if water(g.Tiles[q]) || g.Tiles[q] == "浅滩" {
+		if water(g.Tiles[q]) || g.Tiles[q] == "浅滩" || g.Tiles[q] == "木坝" {
 			return "湿地"
 		}
 	}
@@ -118,11 +123,17 @@ func (g *Game) climate() (damagedTrees [Size]bool) {
 
 func (g *Game) milestone(a *Animal, msg string) {
 	g.record(a, msg)
+	g.highlight(a.Name + msg + "。")
+	g.captureMoment(a.Name, msg)
+	if a.Health > 0 {
+		g.illustrate(a)
+	}
 	a.History = append([]string{a.Diary[0]}, a.History[:min(len(a.History), 11)]...)
 }
 
 func (g *Game) retire(a *Animal, reason string) {
 	a.Health = 0
+	g.today().Deaths++
 	for i := range g.Animals {
 		friend := &g.Animals[i]
 		if friend.Health > 0 && friend.Friends[a.Name] >= 5 {
@@ -132,6 +143,7 @@ func (g *Game) retire(a *Animal, reason string) {
 		}
 	}
 	g.milestone(a, reason)
+	g.keepLife(a, reason)
 	g.Memorial = append([]string{a.Diary[0] + "（" + a.Name + "）"}, g.Memorial[:min(len(g.Memorial), 19)]...)
 }
 
@@ -149,12 +161,12 @@ func (g *Game) population() {
 			}
 		}
 	}
-	if len(g.Animals) >= maxAnimals {
+	if len(g.Animals) >= g.capacity() {
 		return
 	}
 	for i := range g.Animals {
 		a := &g.Animals[i]
-		if !ready(a) {
+		if !ready(a) || !g.nurseryOpen(a.Kind) {
 			continue
 		}
 		nearby := neighbors(a.Pos)
@@ -165,7 +177,7 @@ func (g *Game) population() {
 			}
 			for _, p := range nearby {
 				if g.free(a, p) {
-					g.birth(a, b, p)
+					g.birth(i, j, p)
 					return
 				}
 			}
@@ -173,7 +185,12 @@ func (g *Game) population() {
 	}
 }
 
-func (g *Game) birth(a, b *Animal, p int) {
+func (g *Game) birth(i, j, p int) {
+	a, b := &g.Animals[i], &g.Animals[j]
+	g.today().Births++
+	if g.Mode == wild {
+		g.rememberBirth(a.Kind, g.Tick)
+	}
 	a.LastBirth = a.Age
 	b.LastBirth = b.Age
 	name := g.nextName(a.Kind)
@@ -182,13 +199,22 @@ func (g *Game) birth(a, b *Animal, p int) {
 		trait = b.Trait
 	}
 	parents := []string{a.Name, b.Name}
-	g.milestone(a, "和"+b.Name+"迎来了孩子"+name)
-	g.milestone(b, "和"+a.Name+"迎来了孩子"+name)
+	index := len(g.Animals)
 	g.add(name, a.Kind, trait, p)
-	child := &g.Animals[len(g.Animals)-1]
+	g.discover(g.Animals[index:])
+	child := &g.Animals[index]
 	child.Parents = parents
+	child.Coat = a.Coat
+	if (g.Serial+g.Tick)%2 == 1 {
+		child.Coat = b.Coat
+	}
+	// Appending the newborn may have reallocated Animals.
+	g.milestone(&g.Animals[i], "和"+parents[1]+"迎来了孩子"+name)
+	g.milestone(&g.Animals[j], "和"+parents[0]+"迎来了孩子"+name)
 	child.Inspired = true
 	g.milestone(child, "出生了，父母是"+parents[0]+"和"+parents[1]+"，继承了"+trait+"的性格")
+	g.teach(&g.Animals[i], child)
+	g.teach(&g.Animals[j], child)
 }
 
 // The caller has already checked that a is ready.
@@ -226,6 +252,8 @@ func (g *Game) visit(a *Animal) {
 }
 
 func (g *Game) meet(a, b *Animal) {
+	g.teach(b, a)
+	g.teach(a, b)
 	a.Friends[b.Name]++
 	if a.Friends[b.Name] == 5 {
 		g.milestone(a, "在"+g.habitat(a.Pos)+"又遇到了"+b.Name+"。这是第五次打照面，我们成了朋友")
@@ -257,7 +285,22 @@ func (g *Game) meet(a, b *Animal) {
 // Older snapshots predate finite lifespans. Preserve ages and allow at least
 // two more days before natural death, without rerolling any terrain.
 func (g *Game) Restore() {
+	if g.Mode == wild && g.LastBirthByKind == nil {
+		// Earlier saves tracked age at parenthood, not the world's birth tick.
+		// A surviving parent can still establish the date after a child's death.
+		for i := range g.Animals {
+			a := &g.Animals[i]
+			if a.LastBirth > 0 {
+				g.rememberBirth(a.Kind, g.Tick-(a.Age-a.LastBirth))
+			}
+			if len(a.Parents) > 0 {
+				g.rememberBirth(a.Kind, g.Tick-a.Age)
+			}
+		}
+	}
+	g.discover(g.Animals)
 	g.forecast()
+	g.census()
 	for i := range g.Animals {
 		a := &g.Animals[i]
 		if a.EndAge == 0 {

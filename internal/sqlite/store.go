@@ -149,9 +149,23 @@ func (s *Store) Checkpoint(ctx context.Context) error {
 }
 
 func (s *Store) Create(ctx context.Context, name string) (world.World, error) {
+	return s.CreateWithMode(ctx, name, "")
+}
+
+// A challenge is a separate world from its very first revision. Never leave a
+// newly allocated world to fall back to the default layout on a partial write.
+func (s *Store) CreateWithMode(ctx context.Context, name, mode string) (world.World, error) {
 	var id int64
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, "INSERT INTO worlds(name) VALUES (?) RETURNING id", name).Scan(&id)
+		if err := tx.QueryRowContext(ctx, "INSERT INTO worlds(name) VALUES (?) RETURNING id", name).Scan(&id); err != nil || mode == "" {
+			return err
+		}
+		raw, err := json.Marshal(world.NewHabitat(id, mode))
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO saves(id,revision,state) VALUES (?,0,?)", id, string(raw))
+		return err
 	})
 	if err != nil {
 		return world.World{}, err
@@ -206,4 +220,25 @@ func (s *Store) Save(ctx context.Context, id int64, g world.Game) error {
 		}
 		return err
 	})
+}
+
+func (s *Store) ChallengeStates(ctx context.Context) ([]world.ChallengeState, error) {
+	const query = `
+ SELECT id, name, json_extract(state,'$.Mode'), json_extract(state,'$.Challenge.Status'), json_extract(state,'$.Tick')
+ FROM saves JOIN worlds USING(id)
+ WHERE json_valid(state) AND json_type(state,'$.Challenge')='object'`
+	rows, err := s.ReadDB.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var states []world.ChallengeState
+	for rows.Next() {
+		var st world.ChallengeState
+		if err = rows.Scan(&st.World.ID, &st.World.Name, &st.Mode, &st.Status, &st.Tick); err != nil {
+			return nil, err
+		}
+		states = append(states, st)
+	}
+	return states, rows.Err()
 }

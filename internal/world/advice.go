@@ -45,38 +45,12 @@ func (m *Model) advise(ctx context.Context, g *Game) {
 	i := ((g.Tick - 1) / 20) % len(g.Animals)
 	a := &g.Animals[i]
 	g.AI = "AI 暂不可用 · 本地模拟"
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	facts, _ := json.Marshal(map[string]any{"animal": a, "tiles": g.Tiles, "tick": g.Tick})
-	body, _ := json.Marshal(map[string]any{"model": m.Name, "messages": []map[string]string{
-		{"role": "system", "content": `为动物生成性格，依据状态建议下一行动，选一条重要日记作为记忆，并为最新事件选择第一人称叙事结尾。只返回 JSON。Trait 为好奇、胆小、懒惰或活泼，Plan 为探索、觅食或休息，Memory 为 Diary 从零开始的整数索引，Ending 从“我想记住这一刻。”“真想再看看周围。”“我有点紧张。”“我很开心。”中选一句。`},
-		{"role": "user", "content": string(facts)},
-	}})
-	req, err := http.NewRequestWithContext(ctx, "POST", m.URL, bytes.NewReader(body))
-	if err != nil {
-		return
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if m.Key != "" {
-		req.Header.Set("Authorization", "Bearer "+m.Key)
-	}
-	client := m.Client
-	if client == nil {
-		client = http.DefaultClient
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return
-	}
-	defer res.Body.Close()
-	var reply struct {
-		Choices []struct{ Message struct{ Content string } }
-	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&reply) != nil || len(reply.Choices) == 0 {
-		return
-	}
+	profile := *a
+	profile.Sketches = nil
+	facts := map[string]any{"animal": profile, "tiles": g.Tiles, "tick": g.Tick}
+	const prompt = `为动物生成性格，依据状态建议下一行动，选一条重要日记作为记忆，并为最新事件选择第一人称叙事结尾。只返回 JSON。Trait 为好奇、胆小、懒惰或活泼，Plan 为探索、觅食或休息，Memory 为 Diary 从零开始的整数索引，Ending 从“我想记住这一刻。”“真想再看看周围。”“我有点紧张。”“我很开心。”中选一句。`
 	var v advice
-	if json.Unmarshal([]byte(reply.Choices[0].Message.Content), &v) != nil || v.Memory == nil || *v.Memory < 0 || *v.Memory >= len(a.Diary) ||
+	if !m.complete(ctx, prompt, facts, &v) || v.Memory == nil || *v.Memory < 0 || *v.Memory >= len(a.Diary) ||
 		!slices.Contains(traits, v.Trait) ||
 		!slices.Contains([]string{"探索", "觅食", "休息"}, v.Plan) ||
 		!slices.Contains([]string{"我想记住这一刻。", "真想再看看周围。", "我有点紧张。", "我很开心。"}, v.Ending) {
@@ -100,12 +74,53 @@ func (s Service) Play(ctx context.Context, id int64, c Command) (Game, error) {
 	if err != nil {
 		return Game{}, err
 	}
+	autonomous := g.locked()
 	if err = g.Apply(c); err != nil {
 		return Game{}, err
 	}
-	if c.Tool == "推进" && g.Tick%20 == 1 {
+	if !autonomous && c.Tool == "推进" && g.Tick%20 == 1 {
 		s.Model.advise(ctx, &g)
 	}
 	g.Revision++
 	return g, s.Save(ctx, id, g)
+}
+
+func (m *Model) complete(ctx context.Context, prompt string, input, output any) bool {
+	if !m.enabled() {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	facts, err := json.Marshal(input)
+	if err != nil {
+		return false
+	}
+	body, _ := json.Marshal(map[string]any{"model": m.Name, "messages": []map[string]string{
+		{"role": "system", "content": prompt},
+		{"role": "user", "content": string(facts)},
+	}})
+	req, err := http.NewRequestWithContext(ctx, "POST", m.URL, bytes.NewReader(body))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if m.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+m.Key)
+	}
+	client := m.Client
+	if client == nil {
+		client = http.DefaultClient
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	var reply struct {
+		Choices []struct{ Message struct{ Content string } }
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(&reply) != nil || len(reply.Choices) == 0 {
+		return false
+	}
+	return json.Unmarshal([]byte(reply.Choices[0].Message.Content), output) == nil
 }

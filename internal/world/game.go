@@ -15,6 +15,16 @@ const (
 )
 
 type Game struct {
+	Wonder                  string
+	Wonders                 map[string]int
+	Mode                    string
+	LastBirthByKind         map[string]int `json:",omitempty"`
+	Challenge               *Challenge     `json:",omitempty"`
+	Archive                 *Archive       `json:",omitempty"`
+	moments                 []Moment
+	Almanac                 []DayNote
+	Trails                  [Size]int
+	Discoveries             map[string][]string
 	Seed                    uint64
 	PlayerCell, PlayerUntil int
 	Serial                  int
@@ -28,6 +38,13 @@ type Game struct {
 }
 
 type Animal struct {
+	Lesson *Lesson `json:",omitempty"`
+	// All optional cell references on this line encode cell + 1.
+	Pollen, SeedFrom, RestSpot                       int
+	NextWork                                         int
+	Twig                                             bool
+	Coat                                             int
+	Sketches                                         []Sketch `json:",omitempty"`
 	Parents, Visited, History                        []string
 	DangerCell, DangerUntil, GriefUntil, LastFed     int
 	GriefPenalty, VisitedTrace                       int
@@ -96,11 +113,35 @@ func (g *Game) occupant(p int) *Animal {
 }
 
 func (g *Game) Apply(c Command) error {
+	if err := g.apply(c); err != nil {
+		return err
+	}
+	if c.Tool != "推进" && c.Tool != "静观一天" {
+		g.discover(g.Animals)
+		g.census()
+		g.checkChallenge(false)
+	}
+	return nil
+}
+
+func (g *Game) apply(c Command) error {
 	if c.Revision != g.Revision {
 		return ErrConflict
 	}
 	if c.Tool == "推进" {
 		g.step()
+		return nil
+	}
+	if c.Tool == "开始观察" {
+		return g.startObservation()
+	}
+	if g.locked() {
+		if c.Tool != "静观一天" {
+			return ErrAction
+		}
+		for i := 0; i < Day && g.locked(); i++ {
+			g.step()
+		}
 		return nil
 	}
 	if c.Cell == nil || *c.Cell < 0 || *c.Cell >= Size {
@@ -144,12 +185,17 @@ func (g *Game) Apply(c Command) error {
 		if c.Tool != "池塘" {
 			g.leaveTrace(p)
 		}
-	case "兔子", "狐狸", "青蛙", "蝴蝶", "松鼠":
+	case "兔子", "狐狸", "青蛙", "蝴蝶", "松鼠", "蜜蜂", "小鸟", "河狸":
+		if (g.Mode == rabbits || g.Mode == winter) && g.Challenge != nil && g.Challenge.Status == running {
+			return ErrAction
+		}
 		n := len(g.Animals)
-		if n >= maxAnimals || !passable(c.Tool, g.Tiles[p]) {
+		if n >= g.capacity() || !passable(c.Tool, g.Tiles[p]) {
 			return ErrAction
 		}
 		g.add(g.nextName(c.Tool), c.Tool, traits[n%len(traits)], p)
+		g.Animals[n].Coat = g.Serial % 4
+		g.illustrate(&g.Animals[n])
 	default:
 		return ErrAction
 	}
@@ -157,7 +203,7 @@ func (g *Game) Apply(c Command) error {
 }
 
 func passable(kind, t string) bool {
-	return kind == "蝴蝶" || (t != "树木" && t != "树苗" && t != "幼树" && (!water(t) || kind == "青蛙"))
+	return flies(kind) || (!tree(t) && (!water(t) || kind == "青蛙" || kind == "河狸"))
 }
 
 func neighbors(p int) []int {
@@ -171,6 +217,7 @@ func neighbors(p int) []int {
 }
 
 func (g *Game) step() {
+	g.startFrame()
 	g.Serial = max(g.Serial, len(g.Animals))
 	g.Tick++
 	// Clear expired penalties before any animal can lose another friend.
@@ -183,6 +230,7 @@ func (g *Game) step() {
 		}
 	}
 	damagedTrees := g.climate()
+	g.fadePaths()
 	if g.Tick%(Day/2) == 0 {
 		if g.Tick%Day == 0 {
 			g.record(nil, "晨光洒满草地")
@@ -205,14 +253,24 @@ func (g *Game) step() {
 		}
 		old := a.Pos
 		g.act(a)
+		if a.Health == 0 {
+			continue
+		}
 		if a.Age == Day {
 			g.milestone(a, "长大成年了")
 		}
 		if old != a.Pos {
+			g.walk(a)
 			g.visit(a)
 		}
 	}
+	// A later predator can catch an animal that already acted this step.
+	g.discover(g.Animals)
 	g.population()
+	g.census()
+	g.skyEvent()
+	g.checkChallenge(true)
+	g.finishFrame()
 }
 
 func (g *Game) growResources(damagedTrees [Size]bool) {
@@ -226,9 +284,9 @@ func (g *Game) growResources(damagedTrees [Size]bool) {
 		case "幼树":
 			g.Tiles[p] = "树木"
 			g.record(nil, "一株幼树长大了")
-		case "树木", "池塘", "河流":
+		case "树木", "池塘", "河流", "木坝":
 			resource := "浆果"
-			if water(t) {
+			if water(t) || t == "木坝" {
 				resource = "昆虫"
 			}
 			if (p+cycle)%4 == 0 {

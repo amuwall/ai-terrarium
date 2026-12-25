@@ -8,7 +8,7 @@ func (g *Game) act(a *Animal) {
 		a.Affinity = max(0, a.Affinity-2)
 	}
 	a.Hunger = min(100, a.Hunger+1)
-	if a.Hunger >= 95 {
+	if g.Mode != cozy && a.Hunger >= 95 {
 		a.Health -= 2
 		if a.Health <= 0 {
 			g.retire(a, "因长期饥饿离世")
@@ -33,6 +33,10 @@ func (g *Game) act(a *Animal) {
 	plan := a.Plan
 	a.Plan = ""
 	if g.shouldRest(a, plan) {
+		if plan == "" && g.returnToRest(a) {
+			return
+		}
+		g.shelter(a)
 		a.Goal = "恢复体力"
 		a.Action = "休息"
 		a.Energy = min(100, a.Energy+14)
@@ -44,13 +48,19 @@ func (g *Game) act(a *Animal) {
 		g.feedAtCurrentSite(a)
 		return
 	}
-	if a.Kind == "狐狸" && a.Hunger >= 55 && g.trackPrey(a) {
+	if g.Mode != cozy && a.Kind == "狐狸" && a.Hunger >= 55 && g.trackPrey(a) {
 		return
 	}
 	if !hungry && plan == "" && g.approachPlayer(a) {
 		return
 	}
+	if !hungry && plan == "" && g.followParent(a) {
+		return
+	}
 	if !hungry && plan == "" && ready(a) && g.seekMate(a) {
+		return
+	}
+	if !hungry && plan == "" && g.tendHabitat(a) {
 		return
 	}
 	g.move(a, hungry, plan)
@@ -64,11 +74,11 @@ func (a *Animal) goal() string {
 		return "恢复体力"
 	}
 	switch a.Kind {
-	case "松鼠":
+	case "松鼠", "小鸟":
 		return "寻找林地"
-	case "青蛙":
+	case "青蛙", "河狸":
 		return "寻找水域"
-	case "蝴蝶":
+	case "蝴蝶", "蜜蜂":
 		return "寻找花丛"
 	default:
 		return "发现新领地"
@@ -95,7 +105,7 @@ func (g *Game) handleEncounters(a *Animal) bool {
 		if b == nil {
 			continue
 		}
-		if prey(a) && b.Kind == "狐狸" {
+		if g.Mode != cozy && prey(a) && b.Kind == "狐狸" {
 			a.DangerCell, a.DangerUntil = a.Pos, g.Tick+Day
 			for _, r := range neighbors(a.Pos) {
 				if g.free(a, r) {
@@ -108,12 +118,13 @@ func (g *Game) handleEncounters(a *Animal) bool {
 			}
 			continue
 		}
-		if a.Kind == "狐狸" && prey(b) {
+		if g.Mode != cozy && a.Kind == "狐狸" && prey(b) {
 			if a.Hunger >= 70 {
 				g.retire(b, "被"+a.Name+"捕获")
 				a.Avoid = 0
 				a.Goal = "寻找猎物"
 				a.Action = "捕食"
+				g.today().Meals++
 				a.Hunger -= 65
 				a.Energy = min(100, a.Energy+20)
 				g.milestone(a, "捕食了"+b.Name)
@@ -133,6 +144,10 @@ func (g *Game) handleEncounters(a *Animal) bool {
 }
 
 func (g *Game) feedAtCurrentSite(a *Animal) {
+	food := g.Tiles[a.Pos]
+	if !edible(a.Kind, food) {
+		return
+	}
 	// A shortest path to another meal can cross the contested site.
 	if a.Avoid == a.Pos+1 {
 		if next, ok := g.alternative(a); ok {
@@ -141,7 +156,14 @@ func (g *Game) feedAtCurrentSite(a *Animal) {
 			return
 		}
 	}
-	food := g.Tiles[a.Pos]
+	g.today().Meals++
+	catch := a.Kind == "青蛙" && food == "昆虫" && slices.Contains(g.Tiles[:], "木坝") && g.credit(marsh, a.Name)
+	if a.Kind == "蜜蜂" && food == "鲜花" {
+		a.Pollen = a.Pos + 1
+	}
+	if a.Kind == "小鸟" && food == "浆果" {
+		a.SeedFrom = a.Pos + 1
+	}
 	g.Tiles[a.Pos] = map[string]string{"青草": "草根", "鲜花": "花苞"}[food]
 	a.Food = a.Pos
 	a.Forage = slices.DeleteFunc(a.Forage, func(p int) bool { return p == a.Pos })
@@ -150,7 +172,14 @@ func (g *Game) feedAtCurrentSite(a *Animal) {
 	a.Hunger = max(0, a.Hunger-55)
 	a.Energy = min(100, a.Energy+20)
 	a.Action = "进食"
-	g.record(a, "享用了"+food)
+	if h := a.Lesson; h != nil && h.Cell == a.Pos && !h.Visited {
+		h.Visited = true
+		g.milestone(a, "回到"+h.Teacher+"教我认的地方，吃到了"+food)
+	} else if catch {
+		g.milestone(a, "在河狸筑坝后，自己捉到了昆虫")
+	} else {
+		g.record(a, "享用了"+food)
+	}
 }
 
 func (g *Game) trackPrey(a *Animal) bool {
@@ -198,7 +227,7 @@ func (g *Game) move(a *Animal, hungry bool, plan string) {
 	if hungry {
 		a.Goal = "寻找食物"
 	}
-	if hungry || (plan != "探索" && (a.Kind == "蝴蝶" || a.Kind == "青蛙" || a.Kind == "松鼠")) {
+	if hungry || (plan != "探索" && (flies(a.Kind) || a.Kind == "青蛙" || a.Kind == "松鼠" || a.Kind == "河狸")) {
 		if next, ok := g.seek(a, hungry); ok {
 			a.Pos = next
 			a.Action = "觅食"
@@ -243,9 +272,11 @@ func edible(k, t string) bool {
 	switch k {
 	case "兔子":
 		return t == "青草" || t == "胡萝卜" || t == "浆果"
-	case "狐狸", "松鼠":
+	case "河狸":
+		return t == "青草" || t == "浆果"
+	case "狐狸", "松鼠", "小鸟":
 		return t == "浆果"
-	case "蝴蝶":
+	case "蝴蝶", "蜜蜂":
 		return t == "鲜花"
 	case "青蛙":
 		return t == "昆虫"
@@ -298,6 +329,9 @@ func (g *Game) seek(a *Animal, hungry bool) (int, bool) {
 			}
 			a.Avoid = 0
 		}
+		if next, ok := g.familyFood(a); ok {
+			return next, true
+		}
 		for _, site := range append([]int{a.Food}, a.Forage...) {
 			if site < 0 || !edible(a.Kind, g.Tiles[site]) {
 				continue
@@ -318,6 +352,6 @@ func (g *Game) seek(a *Animal, hungry bool) (int, bool) {
 		return g.route(a, func(p int) bool { return edible(a.Kind, g.Tiles[p]) })
 	}
 	return g.route(a, func(p int) bool {
-		return a.Kind == "青蛙" && water(g.Tiles[p]) || a.Kind == "松鼠" && g.habitat(p) == "林地" || a.Kind == "蝴蝶" && g.Tiles[p] == "鲜花"
+		return g.preferred(a, p)
 	})
 }

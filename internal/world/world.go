@@ -12,8 +12,9 @@ type World struct {
 }
 type Store interface {
 	Load(context.Context, int64) (Game, error)
+	ChallengeStates(context.Context) ([]ChallengeState, error)
 	Save(context.Context, int64, Game) error
-	Create(context.Context, string) (World, error)
+	CreateWithMode(context.Context, string, string) (World, error)
 	Get(context.Context, int64) (World, error)
 }
 
@@ -26,9 +27,16 @@ type Service struct {
 }
 
 func (s Service) Create(ctx context.Context, name string) (World, error) {
+	return s.CreateWithMode(ctx, name, "")
+}
+
+func (s Service) CreateWithMode(ctx context.Context, name, mode string) (World, error) {
+	if _, ok := modeByName(mode); !ok {
+		return World{}, ErrAction
+	}
 	name = strings.TrimSpace(name)
 	if len([]rune(name)) < 1 || len([]rune(name)) > 64 || strings.ContainsRune(name, 0) {
 		return World{}, ErrInvalid
 	}
-	return s.Store.Create(ctx, name)
+	return s.Store.CreateWithMode(ctx, name, mode)
 }

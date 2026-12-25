@@ -3,13 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23254c3a' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23c7e97a' d='M7 14V9H4V7H2V4H6V6H8V4H10V2H14V6H12V8H9V14Z'/%3E%3C/svg%3E"
+    />
     <title>AI Terrarium · 生态沙盒</title>
   </head>
   <body>
     <header>
       <nav>
-        <b><i></i>AI Terrarium</b><small id="saved"></small
-        ><button id="world">我的世界 ▾</button>
+        <b><i></i>AI Terrarium</b>
+        <div id="library">
+          <button id="guide">图鉴</button>
+          <button id="album">相册</button>
+          <button id="nature">自然志</button>
+          <button id="replay">回放</button>
+          <button id="challenges">挑战</button>
+        </div>
+        <small id="saved"></small>
+        <button id="world">我的世界 ▾</button>
       </nav>
     </header>
     <main>
@@ -17,15 +29,62 @@
         <div class="bar">
           <strong id="time"></strong>
           <div>
+            <button id="sound" aria-pressed="false" title="打开环境声">
+              声音关
+            </button>
+            <input
+              id="volume"
+              type="range"
+              min="0"
+              max="100"
+              value="40"
+              aria-label="环境声音量"
+              hidden
+            />
+            <button id="step" aria-label="前进一步" hidden>一步</button>
             <button id="pause">Ⅱ　暂停</button><button id="speed">1×</button>
           </div>
         </div>
-        <div class="observe">
-          <span id="climate"></span>
-          <button id="follow" aria-pressed="false" disabled>跟随观察</button>
+        <div id="quest" hidden>
+          <div class="questRow">
+            <strong id="objective"></strong>
+            <button id="startWatch" hidden>开始观察</button>
+            <button id="advanceDay" hidden>静观一天</button>
+            <button id="results" hidden>回顾</button>
+            <button
+              id="mission"
+              aria-expanded="false"
+              aria-controls="requirements"
+            >
+              目标
+            </button>
+          </div>
+          <div id="requirements" hidden></div>
         </div>
-        <div id="landscape"></div>
-        <div id="legend" hidden>◇ 曾经觅食　<span>× 遇见狐狸</span>　<strong>＋ 你的足迹</strong></div>
+        <div id="view">
+          <div class="observe">
+            <span id="climate"></span>
+            <div>
+              <button id="paths" aria-pressed="false">足迹</button>
+              <button id="follow" aria-pressed="false" disabled>
+                跟随观察
+              </button>
+            </div>
+
+            <div id="lens">
+              <button id="minus" aria-label="缩小">−</button>
+              <button id="zoom" title="回到全景">1×</button>
+              <button id="plus" aria-label="放大">＋</button>
+              <button id="photo">拍照</button>
+              <button id="quiet">欣赏</button>
+            </div>
+          </div>
+          <div id="landscape"></div>
+        </div>
+        <div id="legend" hidden>
+          ◇ 曾经觅食　<span>× 遇见狐狸</span>　<strong>＋ 你的足迹</strong>　○
+          家传地点　⌂ 睡窝
+        </div>
         <div id="thought"></div>
         <div id="tools"></div>
         <div class="hint"><span id="hint"></span><span id="ai"></span></div>
@@ -34,12 +93,19 @@
         <div class="title">生物观察 <small id="count"></small></div>
         <div id="animals"></div>
         <div id="info"></div>
-        <label id="custom">调整性格
-          <select id="trait">
-            <option>好奇</option><option>胆小</option>
-            <option>懒惰</option><option>活泼</option>
-          </select>
-        </label>
+        <div class="social">
+          <button id="ask">聊聊</button>
+          <button id="family">家族树</button>
+          <label id="custom"
+            >性格
+            <select id="trait">
+              <option>好奇</option>
+              <option>胆小</option>
+              <option>懒惰</option>
+              <option>活泼</option>
+            </select>
+          </label>
+        </div>
         <div class="tabs">
           <button id="events">生态动态</button
           ><button id="story">Life Story</button>
@@ -48,11 +114,23 @@
         <div id="log"></div>
       </aside>
     </main>
-    <dialog>
-      <h2>世界存档</h2>
+    <dialog id="saves">
+      <div class="saveHeading">
+        <h2>世界存档</h2>
+        <small id="stars"></small>
+        <button type="button" id="close">返回</button>
+      </div>
+      <div id="scenarios" role="group" aria-label="生态挑战" hidden></div>
       <p id="current"></p>
       <div id="recent"></div>
       <form id="create-form">
+        <label
+          >世界玩法<select id="mode">
+            <option value="">自由沙盒</option>
+          </select></label
+        >
+        <p id="description"></p>
+        <button id="resume" type="button" hidden></button>
         <label
           >新世界名称<input id="name" maxlength="64" value="晨露草地" /></label
         ><button type="submit" id="create">创建世界</button>
@@ -66,8 +144,11 @@
             placeholder="输入编号" /></label
         ><button type="submit" id="open">读取存档</button>
       </form>
-      <p id="error"></p>
-      <button type="button" id="close">返回</button>
+      <p id="error" role="alert"></p>
+    </dialog>
+    <dialog id="notebook">
+      <button id="back">返回</button>
+      <div id="pages"></div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
