@@ -178,10 +178,13 @@ func (s *Store) Load(ctx context.Context, id int64) (world.Game, error) {
 		return world.Game{}, err
 	}
 	if !raw.Valid {
-		return world.NewGame(), nil
+		return world.Generated(id), nil
 	}
 	var g world.Game
 	err = json.Unmarshal([]byte(raw.String), &g)
+	if err == nil {
+		g.Restore()
+	}
 	return g, err
 }
 func (s *Store) Save(ctx context.Context, id int64, g world.Game) error {

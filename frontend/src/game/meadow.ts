@@ -1,6 +1,7 @@
+import { lifeStage, ticksPerDay } from './time'
 import Phaser from 'phaser'
 import type { Game } from '../api/worlds'
-import { sprite, kinds } from './sprites'
+import { sprite, kinds, poses } from './sprites'
 
 const x = (p: number) => (p % 16) * 18 + 9
 const y = (p: number) => Math.floor(p / 16) * 18 + 59
@@ -13,9 +14,15 @@ export function startScene(click: (p: number) => void) {
     private last?: Game
     private ring!: Phaser.GameObjects.Image
     private stars!: Phaser.GameObjects.Graphics
+    private sky!: Phaser.GameObjects.Graphics
     private night!: Phaser.GameObjects.Rectangle
     create() {
       for (const k of kinds) this.textures.addCanvas(k, sprite(k))
+      for (const k of ['兔子', '狐狸', '松鼠', '蝴蝶', '青蛙']) {
+        const sheet = this.textures.addCanvas(k + '-poses', poses(k))!
+        for (let i = 0; i < 4; i++) sheet.add(i, 0, i * 16, 0, 16, 16)
+      }
+      this.sky = this.add.graphics().setDepth(9)
       const paint = this.add.graphics()
       const rect = (x: number, y: number, w: number, h: number, c: number) =>
         paint.fillStyle(c).fillRect(x, y, w, h)
@@ -109,11 +116,15 @@ export function startScene(click: (p: number) => void) {
           if (!k) return
           const a = x(p),
             b = y(p)
-          if (k === '池塘') {
+          if (k === '池塘' || k === '河流' || k === '浅滩') {
             const water = this.add.graphics()
             this.layer.add(water)
             water.fillStyle(0x54abab).fillRoundedRect(a - 10, b - 10, 20, 20, 5)
             water.fillStyle(0x70d6db).fillRoundedRect(a - 9, b - 8, 18, 17, 4)
+            if (k === '浅滩') {
+              for (const dx of [-6, 0, 6])
+                water.fillStyle(0xefe1b2).fillRect(a + dx - 2, b - 1, 5, 3)
+            }
             water.fillStyle(0xd6ffff).fillRect(a - 5, b + (p % 7) - 3, 6, 1)
           } else {
             const tree = k === '树木'
@@ -134,7 +145,14 @@ export function startScene(click: (p: number) => void) {
             this.animals.push(img)
           }
           this.tweens.killTweensOf(img)
-          img.setTexture(a.Kind)
+          if (img.name !== a.Name) {
+            img.name = a.Name
+            img.setPosition(x(a.Pos), y(a.Pos))
+          }
+          img.setTexture(a.Kind + '-poses')
+          const stage = lifeStage(a.Age)
+          img.setScale(stage === '幼年' ? 0.82 : 1)
+          img.setTint(stage === '老年' ? 0xddd6c9 : 0xffffff)
           if (img.x !== x(a.Pos)) img.flipX = img.x > x(a.Pos)
           this.tweens.add({
             targets: img,
@@ -147,14 +165,28 @@ export function startScene(click: (p: number) => void) {
         this.night.setAlpha(
           Math.min(
             1,
-            Math.max(0, ((state.Tick % 120) - 54) / 6),
-            (120 - (state.Tick % 120)) / 6,
+            Math.max(0, ((state.Tick % ticksPerDay) - (ticksPerDay / 2 - 6)) / 6),
+            (ticksPerDay - (state.Tick % ticksPerDay)) / 6,
           ) * 0.53,
         )
         this.stars.setAlpha(this.night.alpha / 0.53)
       }
+      const weather = state.Weather
+      this.sky.clear()
+      if (weather === '雨' || weather === '风暴' || weather === '雪') {
+        const snow = weather === '雪'
+        this.sky.fillStyle(0x27425c, weather === '风暴' ? 0.3 : 0.09)
+          .fillRect(0, 0, 288, 212).fillStyle(0xffffff, 0.72)
+        for (let i = 0; i < 70; i++)
+          this.sky.fillRect((i * 71) % 288, (i * 37 + time / (snow ? 45 : 8)) % 212, 1, snow ? 1 : 4)
+      } else if (weather === '干旱' || state.Season === '秋') {
+        this.sky.fillStyle(0xffae41, 0.19).fillRect(0, 0, 288, 212)
+      }
       this.animals.forEach((img, i) => {
         const a = state!.Animals[i]
+        const active = Math.floor(time / 230 + i) % 2
+        const eating = a.Action === '进食' || a.Action === '捕食'
+        img.setFrame(a.Action === '休息' ? 3 : active * (eating ? 2 : 1))
         const bob =
           a.Action === '休息'
             ? 0
@@ -162,6 +194,10 @@ export function startScene(click: (p: number) => void) {
         img.setOrigin(0.5, 0.55 + bob / 16)
       })
       const focus = this.animals[selected]
+      if (!focus) {
+        this.ring.setVisible(false)
+        return
+      }
       this.ring
         .setTexture('喂养')
         .setVisible(true)

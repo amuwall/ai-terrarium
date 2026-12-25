@@ -1,4 +1,10 @@
 export interface Animal {
+  Parents: string[] | null
+  History: string[] | null
+  Visited: string[] | null
+  Goal: string
+  Rival: string
+  Helper: string
   Name: string
   Kind: string
   Trait: string
@@ -17,6 +23,9 @@ export interface Animal {
 }
 export interface Game {
   Revision: number
+  Season: string
+  Weather: string
+  Memorial: string[] | null
   Tick: number
   Tiles: string[]
   Animals: Animal[]
@@ -49,5 +58,6 @@ export const game = (
   Revision?: number,
   Tool?: string,
   Cell?: number,
+  Trait?: string,
 ) =>
-  request<Game>('/' + id + '/game', Tool ? { Revision, Tool, Cell } : undefined)
+  request<Game>('/' + id + '/game', Tool ? { Revision, Tool, Cell, Trait } : undefined)

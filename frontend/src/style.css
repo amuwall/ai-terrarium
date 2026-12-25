@@ -298,3 +298,21 @@ dialog[open] {
 #landscape canvas {
   touch-action: manipulation;
 }
+#climate {
+  padding: 5px 16px;
+  background: #def1dc;
+  color: #315940;
+  font-weight: bold;
+}
+#custom[hidden] { display: none; }
+#trait {
+  font: inherit;
+  color: inherit;
+  margin-left: 8px;
+  padding: 3px 10px;
+  border: 1px solid #739571;
+  border-radius: 6px;
+  background: #fffef4;
+}
+#info p { margin: 6px 0; line-height: 1.5; }
+#tools { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }

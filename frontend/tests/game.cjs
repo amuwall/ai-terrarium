@@ -81,3 +81,77 @@ test('连续操作时模拟照常推进，暂停时停止推进', async (t) => {
   await p.waitForTimeout(1100)
   assert.equal(await p.innerText('#time'), paused)
 })
+test('生态地图、性格存档和纪念册', async (t) => {
+  const errors = []
+  const p = await open(t)
+  p.on('pageerror', e => errors.push(e.message))
+  await p.click('#pause')
+  assert.match(await p.innerText('#climate'), /春季/)
+  const saved = p.waitForResponse(r => r.request().postDataJSON()?.Tool === '性格')
+  await p.selectOption('#trait', '活泼')
+  assert.equal((await saved).status(), 200)
+  await p.reload()
+  await p.waitForSelector('#animals button')
+  assert.equal(await p.inputValue('#trait'), '活泼')
+  await p.click('#past')
+  assert.match(await p.innerText('#log'), /离世/)
+  await p.getByText('松鼠', { exact: true }).click()
+  const c = p.locator('#landscape canvas')
+  const box = await c.boundingBox()
+  await c.click({ position: { x: box.width * 9 / 288, y: box.height * 59 / 212 } })
+  await p.waitForSelector('#animals button:nth-child(5)')
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  assert.deepEqual(errors, [])
+})
+test('空世界仍能查看纪念册并重新引入动物', async (t) => {
+  const p = await open(t)
+  const errors = []
+  p.on('pageerror', e => errors.push(e.message))
+  await p.route('**/game', async route => {
+    const response = await route.fetch()
+    const game = await response.json()
+    game.Animals = game.Animals.filter(a => a.Kind === '松鼠')
+    game.Memorial = ['第 12 天 · 小白走完了一生。']
+    await route.fulfill({ response, json: game })
+  })
+  await p.reload()
+  await p.waitForSelector('#custom', { state: 'hidden' })
+  await p.click('#pause')
+  await p.click('#past')
+  assert.match(await p.innerText('#log'), /小白/)
+  await p.getByText('松鼠', { exact: true }).click()
+  const c = p.locator('#landscape canvas')
+  const box = await c.boundingBox()
+  await c.click({ position: { x: box.width * 9 / 288, y: box.height * 59 / 212 } })
+  await p.waitForSelector('#animals button')
+  assert.match(await p.innerText('#info'), /松鼠/)
+  assert.deepEqual(errors, [])
+})
+
+test('推进响应保留等待期间新选中的动物', async (t) => {
+  const p = await open(t)
+  const initial = await p.innerText('#time')
+  await p.route('**/game', async route => {
+    const response = await route.fetch()
+    await p.click('#pause')
+    await p.click('#animals button:nth-child(2)')
+    assert.match(await p.innerText('#info'), /赤尾/)
+    await route.fulfill({ response })
+  }, { times: 1 })
+  await p.waitForFunction(time => document.querySelector('#time').innerText !== time, initial)
+  assert.match(await p.innerText('#info'), /赤尾/)
+})
+
+test('切换日志页签时只显示并选中对应记录', async (t) => {
+  const p = await open(t)
+  await p.click('#pause')
+  for (const [tab, content] of [
+    ['story', /我来到/],
+    ['past', /离世/],
+    ['events', /小白来到/],
+  ]) {
+    await p.click('#' + tab)
+    assert.equal(await p.locator('button.chosen').getAttribute('id'), tab)
+    assert.match(await p.innerText('#log'), content)
+  }
+})

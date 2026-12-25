@@ -39,7 +39,7 @@ func (s Service) Load(ctx context.Context, id int64) (Game, error) {
 
 // Only let the model select verified experiences and a narrative voice.
 func (m *Model) advise(ctx context.Context, g *Game) {
-	if !m.enabled() {
+	if !m.enabled() || len(g.Animals) == 0 {
 		return
 	}
 	i := ((g.Tick - 1) / 20) % len(g.Animals)

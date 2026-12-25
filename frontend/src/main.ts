@@ -1,4 +1,5 @@
 import './style.css'
+import { formatTime, lifeStage, ticksPerDay } from './game/time'
 import * as api from './api/worlds'
 import { startScene } from './game/meadow'
 import { sprite } from './game/sprites'
@@ -6,9 +7,10 @@ import { sprite } from './game/sprites'
 const el = (id: string) => document.getElementById(id)!
 const dialog = document.querySelector('dialog')!
 let world: api.World, state: api.Game
+const logTabs = ['events', 'story', 'past'] as const
+let logTab: (typeof logTabs)[number] = 'events'
 let selected = 0,
   tool = '观察',
-  story = false,
   paused = false,
   speed = 1,
   busy = false
@@ -92,6 +94,7 @@ function tools() {
       '狐狸',
       '蝴蝶',
       '青蛙',
+      '松鼠',
       '清除',
     ].map((k) =>
       button(k, k, k === tool, () => {
@@ -111,15 +114,8 @@ function tools() {
 }
 function render() {
   draw(state, selected)
-  const t = state.Tick % 120
-  el('time').textContent =
-    (t < 60 ? '☀　' : '☾　') +
-    '第 ' +
-    (1 + Math.floor(state.Tick / 120)) +
-    ' 天　' +
-    String((6 + Math.floor(t / 5)) % 24).padStart(2, '0') +
-    ':' +
-    String((t % 5) * 12).padStart(2, '0')
+  el('climate').textContent = (state.Season || '春') + '季　·　' + (state.Weather || '晴')
+  el('time').textContent = formatTime(state.Tick)
   el('ai').textContent = state.AI
   el('count').textContent = state.Animals.length + ' 只动物'
   el('animals').replaceChildren(
@@ -131,17 +127,39 @@ function render() {
     ),
   )
   const a = state.Animals[selected]
+  renderAnimal(a)
+  renderLog(a)
+}
+
+function renderAnimal(a: api.Animal | undefined) {
   const info = el('info')
+  el('custom').hidden = !a
+  if (!a) {
+    info.textContent = '这里暂时没有动物，可以从工具栏引入。'
+    return
+  }
+  const trait = el('trait') as HTMLSelectElement
+  trait.value = a.Trait
+  trait.onchange = () => void act('性格', a.Pos, trait.value)
   const head = document.createElement('strong')
   head.textContent = a.Name + ' · ' + a.Kind + '　' + a.Trait + '　' + a.Action
   const age = document.createElement('p')
   const friends = Object.keys(a.Friends).filter((k) => a.Friends[k] >= 5)
   age.textContent =
     '年龄 ' +
-    Math.floor(a.Age / 120) +
+    Math.floor(a.Age / ticksPerDay) +
     ' 天　朋友 ' +
     (friends.join('、') || '暂无')
-  info.replaceChildren(head, age)
+  const detail = document.createElement('p')
+  detail.textContent = [
+    lifeStage(a.Age),
+    a.Goal || '观察环境',
+    a.Parents && '父母 · ' + a.Parents.join('、'),
+    a.Helper && '曾获帮助 · ' + a.Helper,
+    a.Rival && '曾竞争 · ' + a.Rival,
+    a.Visited && '足迹 · ' + a.Visited.join('、'),
+  ].filter(Boolean).join('　')
+  info.replaceChildren(head, age, detail)
   for (const [key, v] of Object.entries({
     生命: a.Health,
     饥饿: a.Hunger,
@@ -156,13 +174,24 @@ function render() {
     row.append(key, bar, String(v))
     info.append(row)
   }
-  el('events').classList.toggle('chosen', !story)
-  el('story').classList.toggle('chosen', story)
-  const lines = story
-    ? [...(a.Memory ? ['重要记忆 · ' + a.Memory] : []), ...a.Diary]
-    : state.Events
+}
+
+function logLines(a: api.Animal | undefined) {
+  if (logTab === 'past') return state.Memorial ?? ['这里会留下离世动物的记录。']
+  if (logTab !== 'story' || !a) return state.Events
+
+  const history = (a.History ?? []).filter((line) => !a.Diary.includes(line))
+  return [
+    ...(a.Memory ? ['重要记忆 · ' + a.Memory] : []),
+    ...a.Diary,
+    ...history.map((line) => '往事 · ' + line),
+  ]
+}
+
+function renderLog(a: api.Animal | undefined) {
+  for (const tab of logTabs) el(tab).classList.toggle('chosen', tab === logTab)
   el('log').replaceChildren(
-    ...lines.map((line) => {
+    ...logLines(a).map((line) => {
       const p = document.createElement('p')
       p.textContent = line
       return p
@@ -179,7 +208,7 @@ function schedule(reset = false) {
     )
   el('pause').textContent = paused ? '▶　继续' : 'Ⅱ　暂停'
 }
-async function act(action: string, cell?: number) {
+async function act(action: string, cell?: number, trait?: string) {
   if (!state) return
   if (busy) {
     el('hint').textContent = '正在保存，请稍后再试'
@@ -190,7 +219,10 @@ async function act(action: string, cell?: number) {
   // Player actions keep the current deadline, even when the request fails.
   if (action === '推进') nextTick = performance.now() + 1000 / speed
   try {
-    state = await api.game(world.id, state.Revision, action, cell)
+    const next = await api.game(world.id, state.Revision, action, cell, trait)
+    const name = state.Animals[selected]?.Name
+    state = next
+    selected = Math.max(0, state.Animals.findIndex(a => a.Name === name))
     render()
     el('saved').textContent = '✓ 已保存'
     if (cell !== undefined) tools()
@@ -220,7 +252,7 @@ async function enter(id?: number) {
     state = g
     selected = 0
     paused = false
-    story = false
+    logTab = 'events'
     tool = '观察'
     tools()
     el('error').textContent = ''
@@ -238,13 +270,11 @@ async function enter(id?: number) {
     schedule(true)
   }
 }
-el('events').onclick = () => {
-  story = false
-  if (state) render()
-}
-el('story').onclick = () => {
-  story = true
-  if (state) render()
+for (const tab of logTabs) {
+  el(tab).onclick = () => {
+    logTab = tab
+    if (state) renderLog(state.Animals[selected])
+  }
 }
 el('pause').onclick = () => {
   paused = !paused
