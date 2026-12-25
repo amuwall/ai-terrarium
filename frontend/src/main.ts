@@ -14,6 +14,7 @@ let selected = 0,
   paused = false,
   speed = 1,
   busy = false
+let following = false
 let timer: number
 let nextTick = 0
 
@@ -99,6 +100,10 @@ function tools() {
     ].map((k) =>
       button(k, k, k === tool, () => {
         tool = k
+        if (following && k !== '观察') {
+          following = false
+          render()
+        }
         tools()
       }),
     ),
@@ -112,8 +117,41 @@ function tools() {
           ? '点击地块清除资源'
           : '点击空地放置' + tool
 }
+const follow = el('follow') as HTMLButtonElement
+follow.onclick = () => {
+  following = !following
+  if (following) {
+    tool = '观察'
+    tools()
+    logTab = 'story'
+  }
+  render()
+}
+
+function thought(a: api.Animal) {
+  if (a.Action === '躲避') return '狐狸就在旁边，快跑！'
+  if (state.Tick < a.GriefUntil) return '我有点想念' + a.Missed + '。'
+  if (a.Thought) return a.Thought
+  switch (a.Action) {
+    case '休息': return '有些累了，歇一会儿吧。'
+    case '进食': case '捕食': return '吃饱一点才有力气。'
+    case '追踪猎物': return '我在找猎物的踪迹。'
+    case '觅食': return '肚子饿了，去找点吃的。'
+    case '靠近同伴': case '陪伴': return '想和同伴待在一起。'
+    case '栖息': return '去找个舒服的地方。'
+    default: return a.Goal === '寻找食物' ? '哪里能找到吃的呢？' : '看看周围有什么。'
+  }
+}
+
 function render() {
-  draw(state, selected)
+  const animal = state.Animals[selected]
+  follow.disabled = !animal
+  follow.textContent = following ? '退出跟随' : '跟随观察'
+  follow.setAttribute('aria-pressed', String(following))
+  el('legend').hidden = !following
+  el('thought').hidden = !animal
+  el('thought').textContent = animal ? animal.Name + '　「' + thought(animal) + '」' : ''
+  draw(state, selected, following)
   el('climate').textContent = (state.Season || '春') + '季　·　' + (state.Weather || '晴')
   el('time').textContent = formatTime(state.Tick)
   el('ai').textContent = state.AI
@@ -222,7 +260,12 @@ async function act(action: string, cell?: number, trait?: string) {
     const next = await api.game(world.id, state.Revision, action, cell, trait)
     const name = state.Animals[selected]?.Name
     state = next
-    selected = Math.max(0, state.Animals.findIndex(a => a.Name === name))
+    const index = state.Animals.findIndex(a => a.Name === name)
+    if (index < 0 && following) {
+      following = false
+      logTab = 'past'
+    }
+    selected = Math.max(0, index)
     render()
     el('saved').textContent = '✓ 已保存'
     if (cell !== undefined) tools()
@@ -251,6 +294,7 @@ async function enter(id?: number) {
     world = next
     state = g
     selected = 0
+    following = false
     paused = false
     logTab = 'events'
     tool = '观察'

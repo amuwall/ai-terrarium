@@ -15,19 +15,23 @@ const (
 )
 
 type Game struct {
-	Seed            uint64
-	Serial          int
-	Season, Weather string
-	Memorial        []string
-	Revision, Tick  int
-	Tiles           [Size]string
-	Animals         []Animal
-	Events          []string
-	AI              string
+	Seed                    uint64
+	PlayerCell, PlayerUntil int
+	Serial                  int
+	Season, Weather         string
+	Memorial                []string
+	Revision, Tick          int
+	Tiles                   [Size]string
+	Animals                 []Animal
+	Events                  []string
+	AI                      string
 }
 
 type Animal struct {
 	Parents, Visited, History                        []string
+	DangerCell, DangerUntil, GriefUntil, LastFed     int
+	GriefPenalty, VisitedTrace                       int
+	Thought, Missed                                  string
 	EndAge, LastBirth                                int
 	Goal, Rival, Helper                              string
 	Name, Kind, Trait, Action                        string
@@ -115,8 +119,16 @@ func (g *Game) Apply(c Command) error {
 		}
 		a.Avoid = 0
 		a.Hunger = max(0, a.Hunger-50)
-		a.Affinity = min(100, a.Affinity+10)
-		a.Mood = 100
+		gain := 10
+		if a.Trait == "胆小" {
+			gain = 5
+		}
+		a.LastFed = g.Tick
+		a.Affinity = min(100, a.Affinity+gain)
+		g.leaveTrace(p)
+		a.Goal = "接受喂养"
+		a.Thought = "你送来的食物真好吃！"
+		g.setMood(a, 100)
 		a.Action = "进食"
 		g.record(a, "吃到了你送来的食物")
 		return nil
@@ -129,6 +141,9 @@ func (g *Game) Apply(c Command) error {
 			return ErrAction
 		}
 		g.Tiles[p] = c.Tool
+		if c.Tool != "池塘" {
+			g.leaveTrace(p)
+		}
 	case "兔子", "狐狸", "青蛙", "蝴蝶", "松鼠":
 		n := len(g.Animals)
 		if n >= maxAnimals || !passable(c.Tool, g.Tiles[p]) {
@@ -158,6 +173,15 @@ func neighbors(p int) []int {
 func (g *Game) step() {
 	g.Serial = max(g.Serial, len(g.Animals))
 	g.Tick++
+	// Clear expired penalties before any animal can lose another friend.
+	for i := range g.Animals {
+		a := &g.Animals[i]
+		if a.GriefUntil == g.Tick {
+			a.Mood += a.GriefPenalty
+			a.GriefPenalty = 0
+			a.Missed = ""
+		}
+	}
 	damagedTrees := g.climate()
 	if g.Tick%(Day/2) == 0 {
 		if g.Tick%Day == 0 {

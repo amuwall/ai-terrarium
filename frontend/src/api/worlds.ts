@@ -2,6 +2,12 @@ export interface Animal {
   Parents: string[] | null
   History: string[] | null
   Visited: string[] | null
+  Thought: string
+  DangerCell: number
+  DangerUntil: number
+  GriefUntil: number
+  Missed: string
+  Forage: number[] | null
   Goal: string
   Rival: string
   Helper: string
@@ -27,6 +33,8 @@ export interface Game {
   Weather: string
   Memorial: string[] | null
   Tick: number
+  PlayerCell: number
+  PlayerUntil: number
   Tiles: string[]
   Animals: Animal[]
   Events: string[]

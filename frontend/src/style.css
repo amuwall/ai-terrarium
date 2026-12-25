@@ -316,3 +316,35 @@ dialog[open] {
 }
 #info p { margin: 6px 0; line-height: 1.5; }
 #tools { grid-template-columns: repeat(auto-fit, minmax(48px, 1fr)); }
+.observe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #def1dc;
+  padding: 4px 12px 4px 0;
+}
+#follow {
+  font-size: 14px;
+  padding: 4px 10px;
+  border-color: #65945b;
+}
+#follow[aria-pressed=true] {
+  background: #24563e;
+  color: #fffef4;
+}
+#thought {
+  padding: 10px 14px;
+  font-size: 14px;
+  background: #f1f6de;
+  border-bottom: 1px solid #d7decc;
+}
+#legend {
+  padding: 7px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: bold;
+  background: #203f38;
+  color: #fff29b;
+}
+#legend span { color: #ffa495; }
+#legend strong { color: #87eaff; }

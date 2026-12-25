@@ -4,7 +4,9 @@ import "slices"
 
 func (g *Game) act(a *Animal) {
 	a.Age++
-	a.Goal = a.goal()
+	if a.Affinity > 0 && g.Tick > a.LastFed && (g.Tick-a.LastFed)%Day == 0 {
+		a.Affinity = max(0, a.Affinity-2)
+	}
 	a.Hunger = min(100, a.Hunger+1)
 	if a.Hunger >= 95 {
 		a.Health -= 2
@@ -16,9 +18,14 @@ func (g *Game) act(a *Animal) {
 		a.Health = min(100, a.Health+2)
 	}
 	if a.Age%4 == 0 {
-		a.Mood = (a.Health + 100 - a.Hunger + a.Energy) / 3
+		g.setMood(a, (a.Health+100-a.Hunger+a.Energy)/3)
 	}
-	if a.Age%2 == 1 || g.handleEncounters(a) {
+	if a.Age%2 == 1 {
+		return
+	}
+	a.Goal = a.goal()
+	a.Thought = ""
+	if g.handleEncounters(a) {
 		return
 	}
 
@@ -40,6 +47,9 @@ func (g *Game) act(a *Animal) {
 	if a.Kind == "狐狸" && a.Hunger >= 55 && g.trackPrey(a) {
 		return
 	}
+	if !hungry && plan == "" && g.approachPlayer(a) {
+		return
+	}
 	if !hungry && plan == "" && ready(a) && g.seekMate(a) {
 		return
 	}
@@ -48,7 +58,7 @@ func (g *Game) act(a *Animal) {
 
 func (a *Animal) goal() string {
 	switch {
-	case a.Hunger >= 39:
+	case a.Hunger >= 40:
 		return "寻找食物"
 	case a.Energy < 25:
 		return "恢复体力"
@@ -86,6 +96,7 @@ func (g *Game) handleEncounters(a *Animal) bool {
 			continue
 		}
 		if prey(a) && b.Kind == "狐狸" {
+			a.DangerCell, a.DangerUntil = a.Pos, g.Tick+Day
 			for _, r := range neighbors(a.Pos) {
 				if g.free(a, r) {
 					a.Pos = r
@@ -101,6 +112,7 @@ func (g *Game) handleEncounters(a *Animal) bool {
 			if a.Hunger >= 70 {
 				g.retire(b, "被"+a.Name+"捕获")
 				a.Avoid = 0
+				a.Goal = "寻找猎物"
 				a.Action = "捕食"
 				a.Hunger -= 65
 				a.Energy = min(100, a.Energy+20)
@@ -110,6 +122,7 @@ func (g *Game) handleEncounters(a *Animal) bool {
 			if a.Hunger < 55 {
 				continue
 			}
+			a.Goal = "寻找猎物"
 			a.Action = "追踪猎物"
 			g.record(a, "发现了"+b.Name+"的踪迹")
 			return true
@@ -150,6 +163,7 @@ func (g *Game) trackPrey(a *Animal) bool {
 		return false
 	}); ok {
 		a.Pos = next
+		a.Goal = "寻找猎物"
 		a.Action = "追踪猎物"
 		return true
 	}
@@ -181,10 +195,16 @@ func (g *Game) seekMate(a *Animal) bool {
 }
 
 func (g *Game) move(a *Animal, hungry bool, plan string) {
+	if hungry {
+		a.Goal = "寻找食物"
+	}
 	if hungry || (plan != "探索" && (a.Kind == "蝴蝶" || a.Kind == "青蛙" || a.Kind == "松鼠")) {
 		if next, ok := g.seek(a, hungry); ok {
 			a.Pos = next
 			a.Action = "觅食"
+			if hungry && g.cautious(a) && a.Thought == "" {
+				a.Thought = "找吃的也要绕开遇见狐狸的地方。"
+			}
 			if !hungry {
 				a.Action = "栖息"
 			}
@@ -192,6 +212,9 @@ func (g *Game) move(a *Animal, hungry bool, plan string) {
 		}
 	}
 	a.Action = "探索"
+	if g.cautious(a) {
+		a.Thought = "上次在那儿遇见狐狸，还是绕开吧。"
+	}
 	if !hungry && a.Trait == "好奇" {
 		if next, ok := g.route(a, func(p int) bool { return !slices.Contains(a.Visited, g.habitat(p)) }); ok {
 			a.Pos = next
@@ -208,7 +231,7 @@ func (g *Game) move(a *Animal, hungry bool, plan string) {
 	}
 	for i := range ns {
 		q := ns[(i+offset)%len(ns)]
-		if g.free(a, q) {
+		if !g.avoids(a, q) && g.free(a, q) {
 			a.Pos = q
 			break
 		}
@@ -248,7 +271,7 @@ func (g *Game) route(a *Animal, match func(int) bool) (int, bool) {
 			return first[p], true
 		}
 		for _, q := range neighbors(p) {
-			if seen[q] || !g.free(a, q) {
+			if seen[q] || g.avoids(a, q) || !g.free(a, q) {
 				continue
 			}
 			seen[q] = true
@@ -280,6 +303,10 @@ func (g *Game) seek(a *Animal, hungry bool) (int, bool) {
 				continue
 			}
 			if next, ok := g.route(a, func(p int) bool { return p == site }); ok {
+				a.Thought = "我记得哪里有" + g.Tiles[site] + "。"
+				if g.cautious(a) {
+					a.Thought = "去找" + g.Tiles[site] + "，避开遇见狐狸的地方。"
+				}
 				return next, true
 			}
 		}

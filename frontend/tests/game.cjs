@@ -155,3 +155,26 @@ test('切换日志页签时只显示并选中对应记录', async (t) => {
     assert.match(await p.innerText('#log'), content)
   }
 })
+
+test('跟随镜头能点中小白、切换动物并在布置时回到全景', async (t) => {
+  const p = await open(t)
+  const errors = []
+  p.on('pageerror', e => errors.push(e.message))
+  await p.click('#pause')
+  await p.click('#follow')
+  assert.equal(await p.isVisible('#legend'), true)
+  assert.equal(await p.getAttribute('#story', 'class'), 'chosen')
+  assert.match(await p.innerText('#thought'), /小白/)
+  await p.waitForTimeout(350)
+  const c = p.locator('#landscape canvas')
+  const box = await c.boundingBox()
+  await c.click({ position: { x: box.width / 2, y: box.height / 2 } })
+  assert.equal(await p.innerText('#hint'), '小白')
+  await p.click('#animals button:nth-child(2)')
+  assert.match(await p.innerText('#thought'), /赤尾/)
+  assert.equal(await p.getAttribute('#follow', 'aria-pressed'), 'true')
+  await p.getByText('喂养', { exact: true }).click()
+  assert.equal(await p.isVisible('#legend'), false)
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  assert.deepEqual(errors, [])
+})

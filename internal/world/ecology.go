@@ -123,6 +123,14 @@ func (g *Game) milestone(a *Animal, msg string) {
 
 func (g *Game) retire(a *Animal, reason string) {
 	a.Health = 0
+	for i := range g.Animals {
+		friend := &g.Animals[i]
+		if friend.Health > 0 && friend.Friends[a.Name] >= 5 {
+			friend.Missed, friend.GriefUntil = a.Name, g.Tick+Day
+			g.setMood(friend, friend.Mood+friend.GriefPenalty)
+			g.milestone(friend, "开始想念"+a.Name+"了")
+		}
+	}
 	g.milestone(a, reason)
 	g.Memorial = append([]string{a.Diary[0] + "（" + a.Name + "）"}, g.Memorial[:min(len(g.Memorial), 19)]...)
 }

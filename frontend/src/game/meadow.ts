@@ -7,12 +7,14 @@ const x = (p: number) => (p % 16) * 18 + 9
 const y = (p: number) => Math.floor(p / 16) * 18 + 59
 export function startScene(click: (p: number) => void) {
   let state: Game | undefined,
-    selected = 0
+    selected = 0,
+    following = false
   class Meadow extends Phaser.Scene {
     private layer!: Phaser.GameObjects.Container
     private animals: Phaser.GameObjects.Image[] = []
     private last?: Game
-    private ring!: Phaser.GameObjects.Image
+    private marks!: Phaser.GameObjects.Graphics
+    private cursor!: Phaser.GameObjects.Graphics
     private stars!: Phaser.GameObjects.Graphics
     private sky!: Phaser.GameObjects.Graphics
     private night!: Phaser.GameObjects.Rectangle
@@ -78,7 +80,8 @@ export function startScene(click: (p: number) => void) {
         if (i % 3 === 0) rect(a, b - 1, 2, 1, 0xfff3ae)
       }
       this.layer = this.add.container()
-      this.ring = this.add.image(0, 0, '观察').setVisible(false)
+      this.marks = this.add.graphics().setDepth(12)
+      this.cameras.main.setBounds(0, 0, 288, 212)
       this.night = this.add
         .rectangle(0, 0, 576, 424, 0x142556)
         .setDepth(10)
@@ -87,22 +90,66 @@ export function startScene(click: (p: number) => void) {
       this.stars.fillStyle(0xfff7d1).fillCircle(216, 16, 10)
       for (let i = 0; i < 38; i++)
         this.stars.fillRect(rand(287), rand(24), 1, 1)
-      const cursor = this.add.graphics().setDepth(12)
-      this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-        cursor.clear()
-        if (p.y >= 50)
-          cursor
-            .lineStyle(1, 0xffffff)
-            .strokeRect(
-              Math.floor(p.x / 18) * 18,
-              50 + Math.floor((p.y - 50) / 18) * 18,
-              18,
-              18,
-            )
-      })
+      this.cursor = this.add.graphics().setDepth(13)
       this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-        if (p.y >= 50)
-          click(Math.floor(p.x / 18) + 16 * Math.floor((p.y - 50) / 18))
+        const cell = this.cellAt(p)
+        if (cell >= 0) click(cell)
+      })
+    }
+    cellAt(p: Phaser.Input.Pointer) {
+      const point = this.cameras.main.getWorldPoint(p.x, p.y)
+      if (point.x < 0 || point.x >= 288 || point.y < 50 || point.y >= 212) return -1
+      return Math.floor(point.x / 18) + 16 * Math.floor((point.y - 50) / 18)
+    }
+    observe(game: Game, time: number) {
+      const focus = this.animals[selected]
+      const camera = this.cameras.main
+      const marks = this.marks.clear()
+      if (following && focus) {
+        camera.setZoom(2).centerOn(focus.x, focus.y)
+        const a = game.Animals[selected]
+        const mark = (pos: number, color: number, shape: string) => {
+          const cx = x(pos), cy = y(pos)
+          for (const width of [3, 1]) {
+            marks.lineStyle(width, width === 3 ? 0x203f38 : color)
+            if (shape === 'food') {
+              marks.beginPath().moveTo(cx, cy - 8).lineTo(cx + 8, cy)
+                .lineTo(cx, cy + 8).lineTo(cx - 8, cy).closePath().strokePath()
+            } else if (shape === 'danger') {
+              marks.lineBetween(cx - 6, cy - 6, cx + 6, cy + 6)
+                .lineBetween(cx - 6, cy + 6, cx + 6, cy - 6)
+            } else {
+              marks.lineBetween(cx - 8, cy - 5, cx - 2, cy - 5)
+                .lineBetween(cx - 5, cy - 8, cx - 5, cy - 2)
+            }
+          }
+        }
+        for (const pos of a.Forage ?? []) mark(pos, 0xfff29b, 'food')
+        if (game.Tick < a.DangerUntil) mark(a.DangerCell, 0xff8677, 'danger')
+        if (game.Tick < game.PlayerUntil) mark(game.PlayerCell, 0x87eaff, 'player')
+      } else camera.setZoom(1).setScroll(0, 0)
+
+      this.cursor.clear()
+      const cell = this.cellAt(this.input.activePointer)
+      if (cell >= 0 && this.input.manager.isOver)
+        this.cursor.lineStyle(1, 0xffffff).strokeRect(x(cell) - 9, y(cell) - 9, 18, 18)
+      if (!focus) return
+      const a = game.Animals[selected]
+      const cx = Math.round(focus.x), cy = Math.round(focus.y) - 14
+      marks.fillStyle(0x203f38).fillTriangle(cx - 3, cy + 3, cx + 3, cy + 3, cx, cy + 6)
+      if (!following && time % 4500 > 1800) return
+      const icon = a.Action === '躲避' ? ['010','010','010','000','010']
+        : game.Tick < a.GriefUntil ? ['00000','01010','00000','01110','10001']
+        : a.Action === '休息' ? ['11111','00010','00100','01000','11111']
+        : a.Action === '靠近你' || a.Goal === '接受喂养' ? ['01010','11111','11111','01110','00100']
+        : a.Action === '觅食' || a.Action === '进食' ? ['00010','00100','11111','01110','00100']
+        : ['01110','00001','00110','00000','00100']
+      marks.fillRoundedRect(cx - 6, cy - 5, 12, 10, 2)
+        .fillStyle(0xfffbe0).fillRoundedRect(cx - 5, cy - 4, 10, 8, 1)
+        .fillStyle(a.Action === '躲避' || a.Action === '靠近你' ? 0xc34a43 : 0x225641)
+      icon.forEach((row, j) => {
+        for (let i = 0; i < row.length; i++)
+          if (row[i] === '1') marks.fillRect(cx + i - (row.length >> 1), cy + j - 2, 1, 1)
       })
     }
     update(time: number) {
@@ -193,16 +240,7 @@ export function startScene(click: (p: number) => void) {
             : Math.round(Math.sin(time / 190 + i) * (a.Kind === '蝴蝶' ? 3 : 1))
         img.setOrigin(0.5, 0.55 + bob / 16)
       })
-      const focus = this.animals[selected]
-      if (!focus) {
-        this.ring.setVisible(false)
-        return
-      }
-      this.ring
-        .setTexture('喂养')
-        .setVisible(true)
-        .setPosition(focus.x, focus.y - 12)
-        .setDepth(5)
+      this.observe(state, time)
     }
   }
   new Phaser.Game({
@@ -216,7 +254,8 @@ export function startScene(click: (p: number) => void) {
     scene: Meadow,
     fps: { target: 30, forceSetTimeOut: true },
   })
-  return (g: Game, i: number) => {
+  return (g: Game, i: number, follow: boolean) => {
+    following = follow
     state = g
     selected = i
   }
