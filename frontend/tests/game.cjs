@@ -936,3 +936,35 @@ test('秋日储粮按快门时的季节判定，即使入冬仍保留藏果动�
     await p.unroute('**/game')
   }
 })
+
+test('景观工具可以架桥、还原水面并迎来定居的蝴蝶', async (t) => {
+  const p = await open(t)
+  await p.click('#pause')
+  await p.getByText('景观', { exact: true }).click()
+  const c = p.locator('#landscape canvas')
+  const box = await c.boundingBox()
+  async function place(tool) {
+    await p.locator('#tools').getByText(tool, { exact: true }).click()
+    const response = p.waitForResponse(
+      (r) => r.request().postDataJSON()?.Tool === tool,
+    )
+    await c.click({
+      position: { x: (box.width * 9) / 288, y: (box.height * 59) / 212 },
+    })
+    const r = await response
+    assert.equal(r.status(), 200)
+    return r.json()
+  }
+  await place('池塘')
+  assert.equal((await place('木桥')).Tiles[0], '池上木桥')
+  assert.equal((await place('清除')).Tiles[0], '池塘')
+  await place('清除')
+  let g = await place('花园')
+  while (g.Tick < 15) g = await command(p, '#step', '推进')
+  const guest = g.Animals.find((a) => a.Guest)
+  assert.equal(guest?.Kind, '蝴蝶')
+  await p.reload()
+  await p.waitForSelector('#animals button')
+  await p.locator('#animals').getByText(guest.Name, { exact: true }).click()
+  assert.match(await p.innerText('body'), /野生访客/)
+})

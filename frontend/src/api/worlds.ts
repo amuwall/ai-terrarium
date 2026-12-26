@@ -1,4 +1,5 @@
 export interface Animal {
+  Guest?: boolean
   FirstPage?: Sketch
   Gift?: string
   Favourite?: string

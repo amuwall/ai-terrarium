@@ -1,3 +1,4 @@
+import { breeze } from './breeze'
 import type { Frame } from '../api/worlds'
 import { horizon, atmosphere } from './sky'
 import { flying, poses, pose as animalPose } from './sprites'
@@ -39,6 +40,7 @@ export function recording(canvas: HTMLCanvasElement) {
     }
     ctx.drawImage(ground, 0, 0)
     const time = (f.Tick + fraction) * 480
+    breeze(ctx, f, time, ground)
     const motion = (1 - Math.cos(Math.PI * fraction)) / 2
     function position(a: Frame['Subjects'][number]) {
       const b =

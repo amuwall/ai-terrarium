@@ -1,6 +1,6 @@
 import { breeze } from './breeze'
 import { atmosphere, horizon } from './sky'
-import { lifeStage } from './time'
+import { lifeStage, ticksPerDay } from './time'
 import Phaser from 'phaser'
 import type { Game } from '../api/worlds'
 import {
@@ -52,7 +52,7 @@ export function startScene(click: (p: number) => void) {
     create() {
       for (const k of kinds) this.textures.addCanvas(k, sprite(k))
       for (const k of animals) {
-        for (let v = 0; v < 4; v++) {
+        for (let v = 0; v < 5; v++) {
           const sheet = this.textures.addCanvas(k + '-poses' + v, poses(k, v))!
           for (let i = 0; i < poseCount; i++) sheet.add(i, 0, i * 16, 0, 16, 16)
         }
@@ -314,7 +314,7 @@ export function startScene(click: (p: number) => void) {
         })
       }
       this.wind.context.clearRect(0, 0, 288, 212)
-      breeze(this.wind.context, state, time)
+      breeze(this.wind.context, state, time, this.ground.canvas)
       this.wind.refresh()
       const sky = this.sky.context
       sky.clearRect(0, 0, 288, 212)
@@ -334,18 +334,20 @@ export function startScene(click: (p: number) => void) {
         const rest = a.Action === '休息' || a.Action === '冬眠'
         img.setFrame(pose(a.Kind, a.Action, moving, time + i * 817))
         const lift =
-          flying(a.Kind) && !rest && !eating
-            ? 3 + Math.sin(time / (a.Kind === '蜜蜂' ? 115 : 230) + i) * 2
-            : moving && (a.Kind === '兔子' || a.Kind === '青蛙')
-              ? Math.sin((Math.PI * (img.x + img.y - 14)) / 18) ** 2 * 4
-              : rest
-                ? 0
-                : Math.sin(time / 390 + i) * 0.7
+          a.Action === '嬉戏'
+            ? Math.abs(Math.sin(time / 195)) * 6
+            : flying(a.Kind) && !rest && !eating
+              ? 3 + Math.sin(time / (a.Kind === '蜜蜂' ? 115 : 230) + i) * 2
+              : moving && (a.Kind === '兔子' || a.Kind === '青蛙')
+                ? Math.sin((Math.PI * (img.x + img.y - 14)) / 18) ** 2 * 4
+                : rest
+                  ? 0
+                  : Math.sin(time / 390 + i) * 0.7
         img.setOrigin(0.5, 0.55 + Math.round(lift) / 16)
         const side = img.flipX ? -1 : 1
         const px = Math.round(img.x),
           py = Math.round(img.y - lift)
-        if (a.Action === '赠礼' || a.Action === '陪伴') {
+        if (a.Action === '嬉戏' || a.Action === '赠礼' || a.Action === '陪伴') {
           const rise = (time / 1350 + i) % 1
           const cx = px + 6,
             cy = py - 7 - Math.floor(rise * 6)
@@ -379,7 +381,7 @@ export function startScene(click: (p: number) => void) {
         const tile = state!.Tiles[a.Pos]
         if (
           (a.Kind === '河狸' || a.Kind === '青蛙' || a.Kind === '小鱼') &&
-          (tile === '河流' || tile === '池塘')
+          (tile === '河流' || tile === '池塘' || tile === '瀑布')
         ) {
           const r = (time / 480 + i) % 2
           this.glow
@@ -432,7 +434,23 @@ export function startScene(click: (p: number) => void) {
               )
           }
         }
-        this.shadows.fillEllipse(img.x, img.y + 6, 12 - lift, 4)
+        const offset = Math.cos(
+          ((state!.Tick % ticksPerDay) * Math.PI * 2) / ticksPerDay,
+        )
+        this.shadows.fillEllipse(
+          img.x + offset * 3,
+          img.y + 6,
+          11 - lift + Math.abs(offset) * 4,
+          4,
+        )
+        if (a.Coat === 4) {
+          const u = Math.round(px + 9 * Math.cos(time / 590 + i)),
+            v = Math.round(py - 6 + 4 * Math.sin(time / 470))
+          this.glow
+            .fillStyle(0xfff8ae, 0.7 + 0.3 * Math.cos(time / 160))
+            .fillRect(u - 2, v, 5, 1)
+            .fillRect(u, v - 2, 1, 5)
+        }
       })
       this.observe(state, time)
       if (shot) {
@@ -451,7 +469,7 @@ export function startScene(click: (p: number) => void) {
     ambience(game: Game, time: number) {
       const water = this.ripples.clear()
       game.Tiles.forEach((k, p) => {
-        if (!wet(k) || k === '木坝') return
+        if (!wet(k) || k.endsWith('木桥') || k === '木坝') return
         const a = x(p),
           b = y(p)
         const phase = time / 700 + p * 13

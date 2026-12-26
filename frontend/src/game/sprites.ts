@@ -13,7 +13,13 @@ const palette: Record<string, string> = {
   u: '#9975e6',
   t: '#a66b41',
 }
+export const landscaping = ['木桥', '花园', '鸟屋', '瀑布', '倒木']
 const art: Record<string, string> = {
+  木桥: '  t          t/ ##############/ #yyyyyyyyyyyy#/ t#tt#tt#tt#ttt/ #s##s##s##s##s/ #t##t##t##t##t/ #t##t##t##t##t/ ##############/  t          t',
+  花园: '      pp/  ww pwwp  uu/ wyww pp  uyuu/  ww  d    uu/   dg dlgg d/ ggddllggrrdg/llgrrgggryrlgg/ dgyrlgggrggd/  dddddddddd',
+  鸟屋: '      r/     ryr/    ryyyr/   ryyyyyr/  rrrrrrrrr/  #ttttttt#/  #tyy#yyt#/  #ty###yt#/  #ty###yt#/  #tyyyyy t#/  #tttwwtt#/  #########/     tt/     tt/    gttg',
+  瀑布: '    ssssss/  sswwbbwws/ s##bwbbwb#s/ #t#bwbbwb##/ s#wbwbbwbw#s/s##wbwbbbbw##s/#s#wbwbbwbw#s#/ #wbwbwwbwbw#/ bbwbbwbbwbbb/wwbwwbwwwwbww/ bwwbbwwbbwwb/   bbbbbbbb',
+  倒木: '     gg  t/    gd  t/  ##########/ #tsssssssyy#/ #tttttttyty#/ #t##tt##yty#/ #tttttttyyy#/  ##########/  dg     lg',
   小鱼: '       oo/ #   #####/ #b##yyoyo#/  #byyww#y#/ #b##owyyo#/ #   #####/       oo',
   刺猬: '    # # #/  ##t#t#t#/ #t#t#t#t##/##t#t#t#sss#/ #t#t#ssw#w#/##t#tsswwww##/ #tttsswwwp#/  #########/   ##  ##',
   猫头鹰:
@@ -113,7 +119,16 @@ const coats: Record<string, [string, string][]> = {
 }
 export function sprite(kind: string, variant = 0) {
   const colors = { ...palette }
-  if (variant && coats[kind]) {
+  if (variant === 4) {
+    Object.assign(colors, {
+      u: '#1a597c',
+      b: '#57e8dd',
+      d: '#3e5baf',
+      g: '#3686ae',
+      l: '#ffe77c',
+      y: '#fff397',
+    })
+  } else if (variant && coats[kind]) {
     const [base, trim] = coats[kind][variant - 1]
     const keys: Record<string, string> = {
       小鱼: 'yo',
@@ -146,6 +161,12 @@ export function sprite(kind: string, variant = 0) {
       }
     }),
   )
+  if (variant === 4) {
+    ctx.fillStyle = '#fff399'
+    ctx.fillRect(1, 4, 5, 1)
+    ctx.fillRect(3, 2, 1, 5)
+    ctx.fillRect(13, 5, 1, 1)
+  }
   return canvas
 }
 export const kinds = Object.keys(art)
@@ -270,10 +291,22 @@ export function poses(kind: string, variant: number) {
     }
     ctx.restore()
   }
+  // Breathe slowly, tuck in, then stir before waking.
+  for (let i = 0; i < 2; i++) {
+    const x = (8 + i) * 16
+    ctx.drawImage(base, x, 5 + i, 16, 11 - i)
+    ctx.fillStyle = '#fff6ca'
+    ctx.fillRect(x + 11, 4 - i, 3, 1)
+    ctx.fillRect(x + 12, 5 - i, 1, 1)
+    ctx.fillRect(x + 11, 6 - i, 3, 1)
+  }
+  // Two distinct phases of a stretch, feet planted.
+  ctx.drawImage(base, 160, 2, 16, 14)
+  ctx.drawImage(base, 176, -1, 16, 17)
   return sheet
 }
 
-export const poseCount = 8
+export const poseCount = 12
 export function pose(
   kind: string,
   action: string,
@@ -281,7 +314,9 @@ export function pose(
   time: number,
 ) {
   const cycle = Math.floor(time / 130)
-  if (action === '休息' || action === '冬眠') return 3
+  if (action === '休息' || action === '冬眠')
+    return [3, 8, 9, 8][Math.floor(time / 540) % 4]
+  if (action === '嬉戏') return [10, 11, 1, 4, 1, 10][cycle % 6]
   if (['进食', '滤食', '捕食'].includes(action))
     return kind === '青蛙'
       ? [0, 5, 6, 7, 5, 0][cycle % 6]
@@ -291,5 +326,7 @@ export function pose(
   if (action === '躲避') return 4
   if (['筑坝', '挖洞', '藏果', '筑巢'].includes(action))
     return [2, 5, 6, 7][cycle % 4]
+  if (cycle % 36 >= 26 && cycle % 36 < 32)
+    return [10, 10, 11, 11, 4, 0][(cycle % 36) - 26]
   return [4, 4, 5, 6, 7, 6, 5, 0][cycle % 36] ?? 0
 }

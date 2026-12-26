@@ -50,14 +50,14 @@ func NewHabitat(id int64, mode string) Game {
 	return g
 }
 
-func water(t string) bool { return t == "池塘" || t == "河流" }
+func water(t string) bool { return t == "池塘" || t == "河流" || t == "瀑布" }
 
 func (g *Game) habitat(p int) string {
-	if water(g.Tiles[p]) || g.Tiles[p] == "浅滩" || g.Tiles[p] == "木坝" {
+	if water(g.Tiles[p]) || bridge(g.Tiles[p]) || g.Tiles[p] == "浅滩" || g.Tiles[p] == "木坝" {
 		return "水域"
 	}
 	for _, q := range neighbors(p) {
-		if water(g.Tiles[q]) || g.Tiles[q] == "浅滩" || g.Tiles[q] == "木坝" {
+		if water(g.Tiles[q]) || bridge(g.Tiles[q]) || g.Tiles[q] == "浅滩" || g.Tiles[q] == "木坝" {
 			return "湿地"
 		}
 	}

@@ -118,7 +118,7 @@ func (g *Game) roomForTree(p int) bool {
 		return false
 	}
 	for _, q := range neighbors(p) {
-		if water(g.Tiles[q]) || g.Tiles[q] == "浅滩" || g.Tiles[q] == "木坝" {
+		if water(g.Tiles[q]) || bridge(g.Tiles[q]) || g.Tiles[q] == "浅滩" || g.Tiles[q] == "木坝" {
 			return false
 		}
 	}
@@ -135,22 +135,25 @@ func home(kind string) string {
 	return ""
 }
 
+func isNest(kind, t string) bool {
+	return kind == "小鸟" && t == "鸟屋" || t != "" && home(kind) == t
+}
 func (g *Game) settle(a *Animal) bool {
 	nest := home(a.Kind)
-	if nest == "" || a.Age < Day/4 || a.RestSpot > 0 && g.Tiles[a.RestSpot-1] == nest {
+	if nest == "" || a.Age < Day/4 || a.RestSpot > 0 && isNest(a.Kind, g.Tiles[a.RestSpot-1]) {
 		return false
 	}
 	site := func(p int) bool {
-		return g.Tiles[p] == nest || g.Tiles[p] == "" && (nest == "兔洞" || g.habitat(p) == "林地")
+		return isNest(a.Kind, g.Tiles[p]) || g.Tiles[p] == "" && (nest == "兔洞" || g.habitat(p) == "林地")
 	}
 	if !site(a.Pos) {
 		return false
 	}
 	a.RestSpot = a.Pos + 1
 	a.Goal = "安家"
-	if g.Tiles[a.Pos] == nest {
+	if isNest(a.Kind, g.Tiles[a.Pos]) {
 		a.Action = "入住"
-		g.milestone(a, "在旧"+nest+"里安了家")
+		g.milestone(a, "在旧"+g.Tiles[a.Pos]+"里安了家")
 	} else {
 		g.Tiles[a.Pos] = nest
 		a.Action = map[string]string{"兔洞": "挖洞", "鸟巢": "筑巢"}[nest]

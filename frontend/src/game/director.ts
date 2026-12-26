@@ -3,6 +3,8 @@ import { ask } from '../api/worlds'
 import { formatTime } from './time'
 
 const work: Record<string, string> = {
+  嬉戏: '正挨着家人开心地玩耍。',
+  来访: '循着新景观的气息，来这里安家了。',
   赠礼: '给你送来了一件小礼物。',
   授粉: '刚把花粉带到了另一朵花上。',
   藏果: '刚为冬天埋下了一颗浆果。',

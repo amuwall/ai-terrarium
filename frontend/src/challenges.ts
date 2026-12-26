@@ -1,4 +1,4 @@
-import { animals } from './game/sprites'
+import { animals, landscaping } from './game/sprites'
 import { illustration } from './game/terrain'
 import {
   modes,
@@ -260,7 +260,7 @@ export function isLocked(g: Game) {
 }
 export function blockedTool(g: Game, tool: string) {
   if (tool === '观察') return false
-  if (isLocked(g)) return true
+  if (isLocked(g) || (g.Challenge && landscaping.includes(tool))) return true
   if (g.Challenge?.Status !== '进行中') return false
   return ['最后的兔子', '漫长冬季'].includes(g.Mode) && animals.includes(tool)
 }

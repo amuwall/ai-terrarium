@@ -54,7 +54,7 @@ func (g *Game) act(a *Animal) {
 		a.Goal = "恢复体力"
 		a.Action = "休息"
 		gain := 14
-		if nest := home(a.Kind); nest != "" && a.RestSpot == a.Pos+1 && g.Tiles[a.Pos] == nest {
+		if nest := g.Tiles[a.Pos]; a.RestSpot == a.Pos+1 && isNest(a.Kind, nest) {
 			gain = 24
 			a.Thought = "在自己的" + nest + "里睡得更香。"
 		}
@@ -76,7 +76,7 @@ func (g *Game) act(a *Animal) {
 	if !hungry && plan == "" && g.approachPlayer(a) {
 		return
 	}
-	if !hungry && plan == "" && g.followParent(a) {
+	if !hungry && plan == "" && (g.playWithParent(a) || g.followParent(a)) {
 		return
 	}
 	if !hungry && plan == "" && ready(a) && g.seekMate(a) {

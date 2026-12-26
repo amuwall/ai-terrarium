@@ -2,7 +2,8 @@ import { sprite } from './sprites'
 import { ticksPerDay } from './time'
 import type { Sketch } from '../api/worlds'
 
-export const wet = (t: string) => ['池塘', '浅滩', '河流', '木坝'].includes(t)
+export const wet = (t: string) =>
+  ['池塘', '浅滩', '河流', '木坝', '河上木桥', '池上木桥', '瀑布'].includes(t)
 const seasons: Record<string, string[]> = {
   春: [
     '#a6d966',
@@ -203,7 +204,31 @@ export function terrain(
       return
     }
     if (wet(k)) {
-      if (k === '木坝') {
+      if (k.endsWith('木桥')) {
+        ctx.save()
+        ctx.translate(x, y)
+        if (wet(tiles[i - 1]) && i % cols && !wet(tiles[i - cols]))
+          ctx.rotate(Math.PI / 2)
+        box(-9, -5, 18, 13, '#355862')
+        for (let n = -9; n < 9; n += 3) {
+          box(n, -6, 3, 12, '#754236')
+          box(n, -6, 2, 11, '#d78b4c')
+          box(n, -5, 2, 4, '#ffce79')
+          box(n, 3, 1, 1, '#6b4236')
+        }
+        for (const j of [-7, 4]) {
+          box(-9, j, 18, 2, '#663c35')
+          box(-9, j, 18, 1, '#ffd387')
+          for (const u of [-8, 6]) {
+            box(u, j - 2, 3, 5, '#774433')
+            box(u, j - 2, 3, 2, '#ffc885')
+          }
+        }
+        ctx.restore()
+      } else if (k === '瀑布') {
+        if (!plants.has(k)) plants.set(k, sprite(k))
+        ctx.drawImage(plants.get(k)!, x - 8, y - 11)
+      } else if (k === '木坝') {
         box(x - 8, y - 4, 17, 10, '#377e7b')
         if (!plants.has(k)) plants.set(k, sprite(k))
         ctx.drawImage(plants.get(k)!, x - 8, y - 11)

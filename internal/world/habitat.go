@@ -195,7 +195,7 @@ func (g *Game) walk(a *Animal) {
 	if flies(a.Kind) || a.Kind == "小鱼" || water(g.Tiles[a.Pos]) {
 		return
 	}
-	if g.Season == "冬" && g.Tiles[a.Pos] != "浅滩" && g.Tiles[a.Pos] != "木坝" {
+	if g.Season == "冬" && !bridge(g.Tiles[a.Pos]) && g.Tiles[a.Pos] != "浅滩" && g.Tiles[a.Pos] != "木坝" {
 		if g.Snowprints == nil {
 			g.Snowprints = make(map[int]int)
 		}

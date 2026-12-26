@@ -208,6 +208,34 @@ export function atmosphere(
       }
     })
   }
+  if (game.Wonder === '冬夜极光') {
+    for (let x = 0; x < 288; x += 2) {
+      const wave = x / 31 + time / 2400
+      const rim = Math.round(
+        16 + 7 * Math.sin(wave) + 4 * Math.sin(x / 12 - time / 1800),
+      )
+      const strength = 0.55 + 0.35 * Math.cos(x / 9 + time / 900)
+      for (let j = 0; j < 7; j++) {
+        ctx.fillStyle = j < 2 ? '#90ffcf' : j < 5 ? '#50d6de' : '#be97ff'
+        ctx.globalAlpha = strength * (1 - j / 7) * 0.75
+        ctx.fillRect(x, rim - j * 3, 2, 3)
+      }
+    }
+  }
+  if (game.Wonder === '枫叶雨') {
+    for (let i = 0; i < 46; i++) {
+      const t = time / (3100 + i * 41) + i * 0.37
+      const x =
+        Math.floor((i * 71 + time / 82 + 10 * Math.cos(t * 12)) % 294) - 3
+      const y = 30 + Math.floor((t % 1) * 185)
+      ctx.globalAlpha = 0.92
+      ctx.fillStyle = ['#be4134', '#ffb437', '#e96822'][i % 3]
+      ctx.fillRect(x, y, 3, 2)
+      ctx.fillRect(x + 1, y - 1, 1, 4)
+      ctx.fillStyle = '#ffe080'
+      ctx.fillRect(x + (Math.sin(t * 15) > 0 ? 2 : 0), y, 1, 1)
+    }
+  }
   if (game.Wonder === '流星雨') {
     ctx.fillStyle = '#fff5ba'
     for (let k = 0; k < 4; k++) {

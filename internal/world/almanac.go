@@ -27,7 +27,7 @@ func (g *Game) census() {
 		if t == "树木" {
 			n.Trees++
 		}
-		if water(t) {
+		if water(t) || bridge(t) {
 			n.Water++
 		}
 	}
@@ -47,6 +47,10 @@ func (g *Game) skyEvent() {
 	phase := g.Tick % Day
 	name := ""
 	switch {
+	case g.Challenge == nil && g.Season == "冬" && phase >= 72 && phase < 104 && g.Tick/Day%2 == 1:
+		name = "冬夜极光"
+	case g.Challenge == nil && g.Season == "秋" && phase >= 30 && phase < 54 && g.today().Trees >= 4 && g.Weather != "风暴":
+		name = "枫叶雨"
 	case phase < 24 && g.Weather == "晴" && len(g.Almanac) > 1 && g.Almanac[1].Weather == "雨":
 		name = "雨后彩虹"
 	case phase >= 65 && phase < 105 && g.Season == "夏" && g.Weather != "雨" && g.today().Water >= 4:

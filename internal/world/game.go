@@ -40,6 +40,7 @@ type Game struct {
 }
 
 type Animal struct {
+	Guest        bool           `json:",omitempty"`
 	FirstPage    *Sketch        `json:",omitempty"`
 	Gift         string         `json:",omitempty"`
 	LastAdjacent map[string]int `json:",omitempty"`
@@ -183,7 +184,16 @@ func (g *Game) apply(c Command) error {
 	}
 	switch c.Tool {
 	case "清除":
-		g.Tiles[p] = ""
+		switch g.Tiles[p] {
+		case "河上木桥":
+			g.Tiles[p] = "河流"
+		case "池上木桥":
+			g.Tiles[p] = "池塘"
+		default:
+			g.Tiles[p] = ""
+		}
+	case "木桥", "花园", "鸟屋", "瀑布", "倒木":
+		return g.build(p, c.Tool)
 	case "青草", "鲜花", "胡萝卜", "树苗", "池塘":
 		if g.Tiles[p] != "" {
 			return ErrAction
@@ -211,7 +221,7 @@ func (g *Game) apply(c Command) error {
 
 func passable(kind, t string) bool {
 	if kind == "小鱼" {
-		return water(t) || t == "浅滩"
+		return water(t) || bridge(t) || t == "浅滩"
 	}
 	return flies(kind) || (!tree(t) && (!water(t) || kind == "青蛙" || kind == "河狸"))
 }
@@ -281,6 +291,7 @@ func (g *Game) step() {
 	// A later predator can catch an animal that already acted this step.
 	g.discover(g.Animals)
 	g.population()
+	g.welcomeGuest()
 	if g.Challenge == nil {
 		g.trackReunions()
 	}
@@ -301,9 +312,11 @@ func (g *Game) growResources(damagedTrees [Size]bool) {
 		case "幼树":
 			g.Tiles[p] = "树木"
 			g.record(nil, "一株幼树长大了")
-		case "树木", "池塘", "河流", "木坝":
+		case "树木", "池塘", "河流", "木坝", "河上木桥", "池上木桥", "倒木", "瀑布", "花园":
 			resource := "浆果"
-			if water(t) || t == "木坝" {
+			if t == "花园" {
+				resource = "鲜花"
+			} else if t != "树木" {
 				resource = "昆虫"
 			}
 			if (p+cycle)%4 == 0 {

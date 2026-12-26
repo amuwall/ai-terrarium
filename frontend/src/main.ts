@@ -7,7 +7,7 @@ import { formatTime, lifeStage, ticksPerDay } from './game/time'
 import * as api from './api/worlds'
 import { startScene } from './game/meadow'
 import { album, fieldGuide, storybook } from './notebook'
-import { animals, sprite } from './game/sprites'
+import { animals, sprite, landscaping } from './game/sprites'
 import { almanac, conversation, coordinate, familyTree } from './life'
 import { replay } from './replay'
 import { action, element } from './paper'
@@ -165,6 +165,7 @@ const toolsList = [
   '树苗',
   '池塘',
   ...animals,
+  ...landscaping,
   '清除',
 ]
 const toolButtons = toolsList.map((k) =>
@@ -184,6 +185,8 @@ const categories = [
   ['种植', '青草'],
   ['动物', '兔子'],
   ['新伙伴', '小鱼'],
+  ['景观', '木桥'],
+  ['清理', '清除'],
 ]
 for (const [label, first] of categories) {
   const b = action(label, () => {
@@ -209,6 +212,11 @@ rack.onscroll = updateRack
 new ResizeObserver(updateRack).observe(rack)
 
 const tips: Record<string, string> = {
+  木桥: '点河流或池塘架桥。清除木桥会恢复原水面。',
+  花园: '放在空地，周围会开花。春夏秋白天可迎来蝴蝶。',
+  鸟屋: '放在空地，吸引小鸟来定居。回屋睡觉恢复更多体力。',
+  瀑布: '放在空地，形成深水和虫源。春夏秋可迎来青蛙。',
+  倒木: '放在空地，周围会出现昆虫，吸引捕虫的动物。',
   小鱼: '放进深水或浅滩。小鱼在深水滤食，浮游生物每半天恢复。',
   猫头鹰: '喜欢白天休息，夜间飞出树林捕虫。',
   梅花鹿: '在草地放入两只，观察它们结伴活动。',
@@ -594,6 +602,8 @@ function renderAnimal(a: api.Animal | undefined) {
         '教会' +
         (a.Lesson.Visited ? '，已回访' : '') +
         '）',
+    a.Guest && '野生访客 · 已定居',
+    a.Coat === 4 && '稀有花纹 · 星辉',
     a.RestSpot > 0 && '睡窝 · ' + coordinate(a.RestSpot - 1),
     a.Gift && '送给你 · ' + a.Gift,
     a.Twig && '正带着树枝',
