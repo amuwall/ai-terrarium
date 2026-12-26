@@ -1,4 +1,7 @@
 export interface Animal {
+  FirstPage?: Sketch
+  Gift?: string
+  Favourite?: string
   Lesson?: Lesson
   RestSpot: number
   Pollen: number
@@ -35,6 +38,7 @@ export interface Animal {
   Plan: string
 }
 export interface Game {
+  Snowprints?: Record<number, number>
   Mode: string
   Challenge?: Challenge
   Almanac: DayNote[]
@@ -142,6 +146,7 @@ export interface DayNote {
   Wonders: string[] | null
 }
 export interface Frame {
+  Snowprints?: Record<number, number>
   Wonder: string
   Tick: number
   Season: string
@@ -158,12 +163,22 @@ export interface Clip {
 }
 export interface Biography extends Pick<
   Animal,
-  'Name' | 'Kind' | 'Trait' | 'Coat' | 'Age' | 'Parents' | 'History' | 'Lesson'
+  | 'Name'
+  | 'Kind'
+  | 'Trait'
+  | 'Coat'
+  | 'Age'
+  | 'FirstPage'
+  | 'Sketches'
+  | 'Parents'
+  | 'History'
+  | 'Lesson'
 > {
   Tick: number
   Reason: string
 }
 export interface Archive {
+  Years?: { Number: number; Days: { Note: DayNote; Scene: Frame }[] }[]
   Frames: Frame[]
   Clips: Clip[] | null
   Departed: Biography[] | null

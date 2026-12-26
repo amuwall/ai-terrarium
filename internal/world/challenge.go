@@ -27,6 +27,9 @@ type Mode struct {
 var modes = []Mode{
 	{"", "自由布置和观察，自然捕食、饥饿和衰老都会影响生命。", ""},
 	{cozy, "狐狸只吃浆果，动物不会因饥饿离世，仍会自然老去。", ""},
+	{woodland, "晨雾笼罩树林。留意入夜后觅食的猫头鹰和准备冬眠的刺猬。", ""},
+	{lagoon, "从夏夜的池塘出发，观察小鱼滤食、青蛙捕虫和河狸筑坝。", ""},
+	{valley, "从秋天开始，跟随鹿群，看看松鼠埋下的浆果能否熬过冬天。", ""},
 	{grove, "培育 8 棵成熟的树，让蜜蜂至少授粉一次。", "在蜜蜂附近种两朵不同的花，旁边留空。树苗需要两轮生长才能长大。"},
 	{rabbits, "让一只兔宝宝回到亲本教过的地点吃到食物。", "保留可再生的青草，让两只兔子成年后相遇。挑战中不能引入新动物。"},
 	{winter, "陪小白、小青和栗子一起度过整整两天的冬季。", "留意饥饿值。水边会出现昆虫，树旁会长出浆果。可以喂养，不能引入新动物。"},
@@ -69,6 +72,8 @@ func (g *Game) setup(mode string) {
 		g.Challenge = &Challenge{Goal: m.Goal, Hint: m.Hint, Status: running}
 	}
 	switch mode {
+	case woodland, lagoon, valley:
+		g.landscape(mode)
 	case grove:
 		g.Tiles = [Size]string{}
 		g.add("金豆", "蜜蜂", "活泼", 68)

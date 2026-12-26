@@ -1,8 +1,17 @@
+import { breeze } from './breeze'
 import { atmosphere, horizon } from './sky'
 import { lifeStage } from './time'
 import Phaser from 'phaser'
 import type { Game } from '../api/worlds'
-import { sprite, kinds, poses, animals, flying } from './sprites'
+import {
+  sprite,
+  kinds,
+  poses,
+  pose,
+  poseCount,
+  animals,
+  flying,
+} from './sprites'
 import { terrain, wet } from './terrain'
 
 const x = (p: number) => (p % 16) * 18 + 9
@@ -14,11 +23,16 @@ export function startScene(click: (p: number) => void) {
     quiet = false,
     paths = false,
     zoom = 1
-  let shot: ((image: string, names: string[]) => void) | undefined
+  let direct: ((time: number) => number) | undefined
+  let shot: ((image: string, subjects: Game['Animals']) => void) | undefined
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let center = { x: 144, y: 106, zoom: 1 }
   let panX = 144,
     panY = 106
   class Meadow extends Phaser.Scene {
+    private skyline!: Phaser.Textures.CanvasTexture
+    private wind!: Phaser.Textures.CanvasTexture
+    private cloudStep = -1
     private ground!: Phaser.Textures.CanvasTexture
     private ripples!: Phaser.GameObjects.Graphics
     private glow!: Phaser.GameObjects.Graphics
@@ -40,13 +54,17 @@ export function startScene(click: (p: number) => void) {
       for (const k of animals) {
         for (let v = 0; v < 4; v++) {
           const sheet = this.textures.addCanvas(k + '-poses' + v, poses(k, v))!
-          for (let i = 0; i < 5; i++) sheet.add(i, 0, i * 16, 0, 16, 16)
+          for (let i = 0; i < poseCount; i++) sheet.add(i, 0, i * 16, 0, 16, 16)
         }
       }
       this.sky = this.textures.createCanvas('sky', 288, 212)!
       this.add.image(0, 0, 'sky').setOrigin(0).setDepth(9)
+      this.skyline = this.textures.createCanvas('horizon', 288, 50)!
+      this.add.image(0, 0, 'horizon').setOrigin(0)
       this.ground = this.textures.createCanvas('terrain', 288, 212)!
       this.add.image(0, 0, 'terrain').setOrigin(0)
+      this.wind = this.textures.createCanvas('wind', 288, 212)!
+      this.add.image(0, 0, 'wind').setOrigin(0)
       this.ripples = this.add.graphics()
       this.shadows = this.add.graphics()
       this.glow = this.add.graphics().setDepth(11)
@@ -80,7 +98,7 @@ export function startScene(click: (p: number) => void) {
           dy = p.y - start.y
         if (Math.hypot(dx, dy) < 3 && !start.moved) return
         start.moved = true
-        if (following || zoom === 1) return
+        if (direct || following || zoom === 1) return
         panX = Phaser.Math.Clamp(
           start.cx - dx / zoom,
           144 / zoom,
@@ -111,7 +129,20 @@ export function startScene(click: (p: number) => void) {
       const camera = this.cameras.main
       const marks = this.marks.clear()
       this.cursor.clear()
-      if (following && focus) camera.setZoom(2).centerOn(focus.x, focus.y)
+      if (direct) {
+        const target = this.animals[direct(time)]
+        const z = target ? 1.85 : 1
+        const speed = reducedMotion.matches ? 1 : 0.085
+        const lerp = (a: number, b: number) =>
+          Math.abs(b - a) < 0.02 ? b : a + (b - a) * speed
+        camera
+          .setZoom(lerp(center.zoom, z))
+          .centerOn(
+            lerp(center.x, target?.x ?? 144),
+            lerp(center.y, target?.y ?? 106),
+          )
+      } else if (following && focus)
+        camera.setZoom(2).centerOn(focus.x, focus.y)
       else camera.setZoom(zoom).centerOn(panX, panY)
       center = { x: camera.midPoint.x, y: camera.midPoint.y, zoom: camera.zoom }
       if (quiet || shot) return
@@ -188,7 +219,9 @@ export function startScene(click: (p: number) => void) {
             ? ['00000', '01010', '00000', '01110', '10001']
             : a.Action === '休息'
               ? ['11111', '00010', '00100', '01000', '11111']
-              : a.Action === '靠近你' || a.Goal === '接受喂养'
+              : a.Action === '赠礼' ||
+                  a.Action === '靠近你' ||
+                  a.Goal === '接受喂养'
                 ? ['01010', '11111', '11111', '01110', '00100']
                 : a.Action === '觅食' || a.Action === '进食'
                   ? ['00010', '00100', '11111', '01110', '00100']
@@ -208,9 +241,20 @@ export function startScene(click: (p: number) => void) {
     }
     update(time: number) {
       if (!state) return
+      const second = Math.floor(time / 1000)
+      if (
+        this.cloudStep !== second ||
+        this.last?.Tick !== state.Tick ||
+        this.last?.Season !== state.Season
+      ) {
+        horizon(this.skyline.context, state.Season, state.Tick, second)
+        this.skyline.refresh()
+        this.cloudStep = second
+      }
       if (this.last !== state) {
         if (
           this.last?.Season !== state.Season ||
+          (state.Season === '冬' && this.last.Tick !== state.Tick) ||
           state.Tiles.some((k, i) => this.last?.Tiles[i] !== k) ||
           state.Trails.some(
             (v, i) =>
@@ -218,10 +262,18 @@ export function startScene(click: (p: number) => void) {
           )
         ) {
           const ctx = this.ground.context
-          horizon(ctx, state.Season)
+          ctx.clearRect(0, 0, 288, 212)
           ctx.save()
           ctx.translate(0, 50)
-          terrain(ctx, state.Tiles, 16, state.Season, state.Trails)
+          terrain(
+            ctx,
+            state.Tiles,
+            16,
+            state.Season,
+            state.Trails,
+            state.Tick,
+            state.Snowprints,
+          )
           ctx.restore()
           this.ground.refresh()
         }
@@ -240,7 +292,7 @@ export function startScene(click: (p: number) => void) {
           img.name = a.Name
           img.setTexture(a.Kind + '-poses' + (a.Coat || 0))
           const stage = lifeStage(a.Age)
-          img.setScale(stage === '幼年' ? 0.96 : 1.16)
+          img.setScale(stage === '幼年' ? 1.1 : 1.27)
           img.setTint(stage === '老年' ? 0xddd6c9 : 0xffffff)
           // A full day of observation or a load is a cut, never a flight
           // through occupied terrain. An unrelated edit keeps the current tween.
@@ -261,6 +313,9 @@ export function startScene(click: (p: number) => void) {
           })
         })
       }
+      this.wind.context.clearRect(0, 0, 288, 212)
+      breeze(this.wind.context, state, time)
+      this.wind.refresh()
       const sky = this.sky.context
       sky.clearRect(0, 0, 288, 212)
       atmosphere(sky, state, time)
@@ -270,25 +325,14 @@ export function startScene(click: (p: number) => void) {
       this.shadows.clear().fillStyle(0x245343, 0.32)
       this.animals.forEach((img, i) => {
         const a = state!.Animals[i]
-        const active = Math.floor(time / 230 + i) % 2
-        const eating = a.Action === '进食' || a.Action === '捕食'
+
+        const eating =
+          a.Action === '滤食' || a.Action === '进食' || a.Action === '捕食'
         const moving =
           this.tweens.isTweening(img) &&
           Math.hypot(img.x - x(a.Pos), img.y - y(a.Pos)) > 0.1
-        const rest = a.Action === '休息'
-        const alert =
-          a.Action === '躲避' || (Math.floor(time / 410) + i) % 7 === 0
-        img.setFrame(
-          rest
-            ? 3
-            : eating
-              ? active * 2
-              : moving || flying(a.Kind)
-                ? active
-                : alert
-                  ? 4
-                  : 0,
-        )
+        const rest = a.Action === '休息' || a.Action === '冬眠'
+        img.setFrame(pose(a.Kind, a.Action, moving, time + i * 817))
         const lift =
           flying(a.Kind) && !rest && !eating
             ? 3 + Math.sin(time / (a.Kind === '蜜蜂' ? 115 : 230) + i) * 2
@@ -301,6 +345,17 @@ export function startScene(click: (p: number) => void) {
         const side = img.flipX ? -1 : 1
         const px = Math.round(img.x),
           py = Math.round(img.y - lift)
+        if (a.Action === '赠礼' || a.Action === '陪伴') {
+          const rise = (time / 1350 + i) % 1
+          const cx = px + 6,
+            cy = py - 7 - Math.floor(rise * 6)
+          this.glow
+            .fillStyle(0xff7877, 1 - rise)
+            .fillRect(cx - 2, cy, 2, 2)
+            .fillRect(cx + 1, cy, 2, 2)
+            .fillRect(cx - 1, cy + 1, 3, 2)
+            .fillRect(cx, cy + 3, 1, 1)
+        }
         if (a.Twig) {
           // Lodge material rides in the beaver's mouth until a dam is built.
           this.glow
@@ -323,7 +378,7 @@ export function startScene(click: (p: number) => void) {
         }
         const tile = state!.Tiles[a.Pos]
         if (
-          (a.Kind === '河狸' || a.Kind === '青蛙') &&
+          (a.Kind === '河狸' || a.Kind === '青蛙' || a.Kind === '小鱼') &&
           (tile === '河流' || tile === '池塘')
         ) {
           const r = (time / 480 + i) % 2
@@ -331,7 +386,34 @@ export function startScene(click: (p: number) => void) {
             .lineStyle(1, 0xf5ffdd, 0.8 - r * 0.32)
             .strokeEllipse(px, py + 5, 11 + 4 * r, 2 + r * 2)
         }
-        if (['筑坝', '授粉', '播种'].includes(a.Action)) {
+        if (state!.Season === '冬' && !flying(a.Kind) && !wet(tile)) {
+          const p = (time / 2300 + i * 0.4) % 1
+          if (p < 0.65)
+            this.glow
+              .fillStyle(0xffffff, 0.65 - p)
+              .fillEllipse(
+                px + side * (4 + p * 6),
+                py + 1 - p * 6,
+                2 + 6 * p,
+                2 + p * 2,
+              )
+        }
+        if (moving && !flying(a.Kind)) {
+          for (let j = 0; j < 3; j++) {
+            const p = (time / 310 + j / 3) % 1
+            this.glow
+              .fillStyle(wet(tile) ? 0xd9ffff : 0xf9e195, 1 - p)
+              .fillRect(
+                px - side * (3 + 6 * p),
+                py + 5 - Math.sin(p * Math.PI) * 4,
+                2,
+                1,
+              )
+          }
+        }
+        if (
+          ['筑坝', '挖洞', '藏果', '筑巢', '授粉', '播种'].includes(a.Action)
+        ) {
           const color =
             a.Kind === '河狸'
               ? 0x874824
@@ -359,10 +441,10 @@ export function startScene(click: (p: number) => void) {
         const current = state
         this.game.events.once(Phaser.Core.Events.POST_RENDER, () => {
           const view = this.cameras.main.worldView
-          const names = current.Animals.filter((_, i) =>
+          const subjects = current.Animals.filter((_, i) =>
             view.contains(this.animals[i].x, this.animals[i].y),
-          ).map((a) => a.Name + ' · ' + a.Action)
-          capture(this.game.canvas.toDataURL(), names)
+          )
+          capture(this.game.canvas.toDataURL(), subjects)
         })
       }
     }
@@ -373,14 +455,15 @@ export function startScene(click: (p: number) => void) {
         const a = x(p),
           b = y(p)
         const phase = time / 700 + p * 13
-        water
-          .fillStyle(0xf2ffed, 0.7)
-          .fillRect(
-            a - 4 + Math.round(3 * Math.sin(phase)),
-            b + (p % 9) - 4,
-            5,
-            1,
-          )
+        if (Math.cos(phase) > 0.05)
+          water
+            .fillStyle(0xf2ffed, 0.5 + 0.3 * Math.cos(phase))
+            .fillRect(
+              a - 4 + Math.round(3 * Math.sin(phase)),
+              b + (p % 9) - 4,
+              5,
+              1,
+            )
         if (k !== '浅滩' && (game.Weather === '雨' || p % 4 === 0)) {
           const r = (phase % 2) * 3
           water
@@ -402,6 +485,9 @@ export function startScene(click: (p: number) => void) {
     fps: { target: 30, forceSetTimeOut: true },
   })
   return {
+    direct(fn: typeof direct) {
+      direct = fn
+    },
     zoom(value: number) {
       zoom = value
       if (value === 1) {

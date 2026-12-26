@@ -288,7 +288,15 @@ export function challengePanel() {
     details.hidden = !c
     objective.textContent = c
       ? g.Mode + ' · ' + c.Status
-      : '温馨乐园 · 自然老去，免于捕食和饥饿伤害'
+      : g.Mode !== '温馨乐园'
+        ? ((
+            {
+              迷雾森林: '迷雾森林 · 入夜后留意林间的捕虫者',
+              月光湿地: '月光湿地 · 沿着水波寻找滤食的小鱼',
+              枫叶山谷: '枫叶山谷 · 看看栗子把浆果埋在了哪里',
+            } as Record<string, string>
+          )[g.Mode] ?? g.Mode)
+        : '温馨乐园 · 自然老去，免于捕食和饥饿伤害'
     const finished = c?.Status === '已完成' || c?.Status === '未达成'
     panel.classList.toggle('finished', finished)
     panel.classList.toggle('won', c?.Status === '已完成')

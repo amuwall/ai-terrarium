@@ -7,6 +7,17 @@ func (g *Game) act(a *Animal) {
 	if a.Affinity > 0 && g.Tick > a.LastFed && (g.Tick-a.LastFed)%Day == 0 {
 		a.Affinity = max(0, a.Affinity-2)
 	}
+	if a.Kind == "刺猬" && g.Season == "冬" && a.Hunger < 40 && a.Plan == "" {
+		if a.Action != "冬眠" {
+			g.milestone(a, "蜷成一团，开始冬眠")
+		}
+		a.Action, a.Goal, a.Thought = "冬眠", "节省体力", ""
+		a.Energy = min(100, a.Energy+1)
+		if g.Tick%12 == 0 {
+			a.Hunger++
+		}
+		return
+	}
 	a.Hunger = min(100, a.Hunger+1)
 	if g.Mode != cozy && a.Hunger >= 95 {
 		a.Health -= 2
@@ -32,6 +43,9 @@ func (g *Game) act(a *Animal) {
 	// Encounters take priority and leave the plan for the next action.
 	plan := a.Plan
 	a.Plan = ""
+	if (a.Kind == "猫头鹰" || a.Kind == "刺猬") && g.Tick%Day < Day/2 && a.Hunger < 40 && plan == "" {
+		a.Goal = "恢复体力"
+	}
 	if g.shouldRest(a, plan) {
 		if plan == "" && g.returnToRest(a) {
 			return
@@ -39,11 +53,19 @@ func (g *Game) act(a *Animal) {
 		g.shelter(a)
 		a.Goal = "恢复体力"
 		a.Action = "休息"
-		a.Energy = min(100, a.Energy+14)
+		gain := 14
+		if nest := home(a.Kind); nest != "" && a.RestSpot == a.Pos+1 && g.Tiles[a.Pos] == nest {
+			gain = 24
+			a.Thought = "在自己的" + nest + "里睡得更香。"
+		}
+		a.Energy = min(100, a.Energy+gain)
 		return
 	}
 	a.Energy -= 2
 	hungry := a.Hunger >= 40 || plan == "觅食" && a.Hunger > 10
+	if hungry && g.forageNearby(a) {
+		return
+	}
 	if hungry && edible(a.Kind, g.Tiles[a.Pos]) {
 		g.feedAtCurrentSite(a)
 		return
@@ -74,9 +96,9 @@ func (a *Animal) goal() string {
 		return "恢复体力"
 	}
 	switch a.Kind {
-	case "松鼠", "小鸟":
+	case "松鼠", "小鸟", "猫头鹰", "刺猬":
 		return "寻找林地"
-	case "青蛙", "河狸":
+	case "青蛙", "河狸", "小鱼":
 		return "寻找水域"
 	case "蝴蝶", "蜜蜂":
 		return "寻找花丛"
@@ -96,6 +118,9 @@ func (g *Game) shouldRest(a *Animal, plan string) bool {
 		return true
 	}
 	night := g.Tick%Day >= Day/2
+	if a.Kind == "猫头鹰" || a.Kind == "刺猬" {
+		night = !night
+	}
 	return a.Energy < 55 && (night || a.Trait == "懒惰" || plan == "休息")
 }
 
@@ -172,6 +197,9 @@ func (g *Game) feedAtCurrentSite(a *Animal) {
 	a.Hunger = max(0, a.Hunger-55)
 	a.Energy = min(100, a.Energy+20)
 	a.Action = "进食"
+	if g.Challenge == nil {
+		g.taste(a, food)
+	}
 	if h := a.Lesson; h != nil && h.Cell == a.Pos && !h.Visited {
 		h.Visited = true
 		g.milestone(a, "回到"+h.Teacher+"教我认的地方，吃到了"+food)
@@ -227,7 +255,7 @@ func (g *Game) move(a *Animal, hungry bool, plan string) {
 	if hungry {
 		a.Goal = "寻找食物"
 	}
-	if hungry || (plan != "探索" && (flies(a.Kind) || a.Kind == "青蛙" || a.Kind == "松鼠" || a.Kind == "河狸")) {
+	if hungry || (plan != "探索" && (flies(a.Kind) || a.Kind == "青蛙" || a.Kind == "松鼠" || a.Kind == "河狸" || a.Kind == "小鱼" || a.Kind == "刺猬")) {
 		if next, ok := g.seek(a, hungry); ok {
 			a.Pos = next
 			a.Action = "觅食"
@@ -269,7 +297,14 @@ func (g *Game) move(a *Animal, hungry bool, plan string) {
 
 func prey(a *Animal) bool { return a.Kind == "兔子" || a.Kind == "松鼠" }
 func edible(k, t string) bool {
+	if t == "冬粮" {
+		return k == "松鼠" || k == "小鸟" || k == "刺猬"
+	}
 	switch k {
+	case "梅花鹿":
+		return t == "青草" || t == "灌丛"
+	case "刺猬", "猫头鹰":
+		return t == "昆虫"
 	case "兔子":
 		return t == "青草" || t == "胡萝卜" || t == "浆果"
 	case "河狸":
@@ -323,6 +358,9 @@ func (g *Game) alternative(a *Animal) (int, bool) {
 
 func (g *Game) seek(a *Animal, hungry bool) (int, bool) {
 	if hungry {
+		if a.Kind == "小鱼" {
+			return g.route(a, func(p int) bool { return g.preferred(a, p) })
+		}
 		if a.Avoid != 0 {
 			if next, ok := g.alternative(a); ok {
 				return next, true
@@ -331,6 +369,12 @@ func (g *Game) seek(a *Animal, hungry bool) (int, bool) {
 		}
 		if next, ok := g.familyFood(a); ok {
 			return next, true
+		}
+		if a.Favourite != "" && a.Hunger < 70 && edible(a.Kind, a.Favourite) {
+			if next, ok := g.route(a, func(p int) bool { return distance(a.Pos, p) <= 4 && g.Tiles[p] == a.Favourite }); ok {
+				a.Thought = "附近有我最喜欢的" + a.Favourite + "！"
+				return next, true
+			}
 		}
 		for _, site := range append([]int{a.Food}, a.Forage...) {
 			if site < 0 || !edible(a.Kind, g.Tiles[site]) {

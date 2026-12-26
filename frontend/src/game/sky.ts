@@ -49,7 +49,12 @@ const hills: Record<string, string[]> = {
   ],
 }
 
-export function horizon(ctx: CanvasRenderingContext2D, season: string) {
+export function horizon(
+  ctx: CanvasRenderingContext2D,
+  season: string,
+  tick = 30,
+  seconds = 0,
+) {
   const [sky, haze, far, near, fir, pine, low, leaf, tip] =
     hills[season] ?? hills.春
   let seed = 473
@@ -64,17 +69,36 @@ export function horizon(ctx: CanvasRenderingContext2D, season: string) {
       rect(x - r, y + i, 2 * r + 1, 1, c)
     }
   }
-  rect(0, 0, 288, 50, sky)
-  rect(0, 20, 288, 30, haze)
-  oval(216, 16, 11, 11, '#fff3a4')
+  const phase = (tick % ticksPerDay) / ticksPerDay
+  const dawn = Math.abs(Math.sin(phase * 2 * Math.PI))
+  const night = phase >= 0.5
+  const gradient = ctx.createLinearGradient(0, 0, 0, 46)
+  gradient.addColorStop(0, night ? '#253068' : dawn < 0.45 ? '#86bbd9' : sky)
+  gradient.addColorStop(1, night ? '#91769e' : dawn < 0.45 ? '#ffcd8c' : haze)
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, 288, 50)
+  if (!night) {
+    const x = Math.round(248 - 410 * phase),
+      y = 23 - Math.round(dawn * 12)
+    oval(x, y, 16, 16, '#fff8a044')
+    oval(x, y, 11, 11, '#fff3a4')
+    oval(x, y, 9, 9, '#fffad0')
+  }
   for (const [cx, cy] of [
     [8, 13],
     [86, 8],
     [161, 19],
     [256, 8],
   ]) {
-    for (let i = 0; i < 5; i++) oval(cx + i * 7, cy, 10, 3 + rand(4), '#fffde4')
-    rect(cx - 9, cy + 3, 48, 3, '#fffde4')
+    const offset = (cx + Math.floor(seconds * (cy === 8 ? 1 : 2))) % 350
+    const radii = Array.from({ length: 5 }, () => 3 + rand(4))
+    for (const left of [offset, offset - 350]) {
+      radii.forEach((r, i) =>
+        oval(left + i * 7, cy, 10, r, night ? '#616993' : '#fffde4'),
+      )
+      rect(left - 9, cy + 3, 48, 3, night ? '#505882' : '#e4f4df')
+      rect(left, cy + 6, 34, 1, night ? '#44497b' : '#fffbe0')
+    }
   }
   for (let i = 0; i < 288; i += 2) {
     const edge = Math.round(30 + 7 * Math.sin(i / 21) + 4 * Math.sin(i / 9))
@@ -100,7 +124,9 @@ export function horizon(ctx: CanvasRenderingContext2D, season: string) {
   }
 }
 
-type Sky = Pick<Game, 'Tick' | 'Season' | 'Weather' | 'Wonder'>
+type Sky = Pick<Game, 'Tick' | 'Season' | 'Weather' | 'Wonder'> & {
+  Mode?: string
+}
 
 // Wall-clock time affects only the decorative motion between simulation steps.
 export function atmosphere(
@@ -139,9 +165,21 @@ export function atmosphere(
         snow ? 1 : 4,
       )
     }
-  } else if (weather === '干旱' || game.Season === '秋') cast('#ffae41', 0.19)
+  } else if (weather === '干旱' || game.Season === '秋') cast('#ffae41', 0.1)
+  if (phase < 20 && (game.Mode === '迷雾森林' || weather === '晴')) {
+    ctx.fillStyle = '#fffbe3'
+    ctx.globalAlpha =
+      (1 - phase / 20) * (game.Mode === '迷雾森林' ? 0.21 : 0.09)
+    for (let i = 0; i < 10; i++) {
+      const x = Math.round((i * 71 + time / 100) % 390) - 90,
+        y = 42 + i * 9
+      ctx.fillRect(x, y, 94, 4)
+      ctx.fillRect(x + 13, y - 3, 62, 3)
+      ctx.fillRect(x + 23, y + 4, 57, 2)
+    }
+  }
   if (night) {
-    cast('#142556', night * 0.53)
+    cast('#142556', night * 0.43)
     ctx.globalAlpha = night
     ctx.fillStyle = '#fff7d1'
     for (let i = -10; i <= 10; i++) {
@@ -151,7 +189,7 @@ export function atmosphere(
     for (let i = 0; i < 38; i++)
       ctx.fillRect((i * 73) % 287, (i * 37 + i * i) % 24, 1, 1)
   }
-  if (gold) cast('#ffad61', gold * 0.22)
+  if (gold) cast('#ffad61', gold * 0.14)
   if (game.Wonder === '雨后彩虹') {
     ctx.globalAlpha = 0.82
     const colors = [

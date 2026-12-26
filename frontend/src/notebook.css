@@ -420,3 +420,50 @@
 #requirements .excess progress {
   accent-color: #c85d37;
 }
+.yearbook canvas {
+  width: 100%;
+  border: 4px solid white;
+  box-shadow: 0 2px 7px #312c132b;
+}
+.yearbook select {
+  font: inherit;
+  color: inherit;
+  padding: 6px;
+  background: #fffdf4;
+  border-radius: 6px;
+}
+.yearbook input {
+  accent-color: #28644d;
+}
+.yearbook > button {
+  margin-top: 12px;
+  display: block;
+}
+#notebook:has(.book) {
+  background: linear-gradient(
+    90deg,
+    #ddc99e 0 4px,
+    #f4e6bf 4px 9px,
+    #fff9e6 20px
+  );
+  border: 2px solid #8d6946;
+}
+.book > strong {
+  color: #99633b;
+  letter-spacing: 3px;
+}
+.book > button:last-child {
+  background: #fff9e6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .book > canvas {
+    animation: pageTurn 0.28s ease-out;
+    transform-origin: left center;
+  }
+  @keyframes pageTurn {
+    from {
+      transform: perspective(800px) rotateY(-28deg);
+      opacity: 0.4;
+    }
+  }
+}

@@ -14,6 +14,7 @@ export function familyTree(
   archive: Archive,
   name: string | undefined,
   observe: (name: string) => void,
+  openStory: (name: string) => void,
 ) {
   const family = titled('家族树', 'family')
   const people: Life[] = [...g.Animals, ...(archive.Departed ?? [])]
@@ -110,6 +111,8 @@ export function familyTree(
       }
     }
     tree.append(element('h3', 'Life Story'))
+    if (a.Sketches?.length)
+      tree.append(action('翻开生命绘本', () => openStory(a.Name)))
     const stories = a.History?.length ? a.History : 'Diary' in a ? a.Diary : []
     for (const line of stories) tree.append(element('p', line))
     tree.append(element('small', '家族树保留在世成员和最近 40 只离世成员。'))
@@ -164,6 +167,7 @@ export function conversation(
     '你想念谁？',
     '你还记得我吗？',
     '讲一件难忘的事吧。',
+    '这里发生了什么？',
   ]) {
     menu.append(action(q, () => void say(q)))
   }
@@ -182,8 +186,7 @@ function chronicle(n: DayNote) {
   if (n.Lessons) sentences.push(n.Lessons + ' 只幼崽跟着家人认得了觅食的路。')
   if (n.Pollinations)
     sentences.push('蜜蜂在花间授粉 ' + n.Pollinations + ' 次，留下了新的浆果。')
-  if (n.Seeds)
-    sentences.push('小鸟把种子带到了别处，长出了 ' + n.Seeds + ' 株树苗。')
+  if (n.Seeds) sentences.push('种子发芽，长出了 ' + n.Seeds + ' 株树苗。')
   if (n.Dams)
     sentences.push('河狸筑起 ' + n.Dams + ' 座木坝，岸边有了新的池塘。')
   if (n.Deaths) sentences.push('我们也告别了 ' + n.Deaths + ' 位伙伴。')

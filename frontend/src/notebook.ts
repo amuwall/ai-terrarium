@@ -1,3 +1,5 @@
+import { chapter, exportBook, type Life } from './keepsake'
+import { trophies } from './photography'
 import { element, action } from './paper'
 import type { Game, Animal, World, Clip } from './api/worlds'
 import { sprite } from './game/sprites'
@@ -5,7 +7,17 @@ import { illustration } from './game/terrain'
 import { formatTime } from './game/time'
 
 const profiles: Record<string, [string, string[]]> = {
-  兔子: ['喜欢青草和胡萝卜。狐狸出没时，留意它选择的逃生路线。', ['躲避']],
+  兔子: [
+    '喜欢青草和胡萝卜。在沙盒中长到四分之一天，试着留出空地等它挖洞。',
+    ['躲避', '挖洞'],
+  ],
+  刺猬: ['白天休息，夜里找昆虫。冬天吃饱后会蜷起来冬眠。', ['冬眠']],
+  猫头鹰: ['在森林上空盘旋，白天吃饱后休息，夜间出发捕虫。', []],
+  梅花鹿: [
+    '喜欢青草和灌丛。在沙盒中，离群的小鹿会尝试跟上前面的鹿。',
+    ['结伴'],
+  ],
+  小鱼: ['只能生活在水里，深水中的浮游生物每半天补充一次。', ['滤食']],
   狐狸: ['饥饿时会追踪兔子和松鼠，也能靠浆果充饥。', ['追踪猎物', '捕食']],
   蝴蝶: ['在花间飞舞，能飞过河流和林木。', []],
   青蛙: ['能在深水中游动，最喜欢寻找昆虫。', []],
@@ -15,13 +27,16 @@ const profiles: Record<string, [string, string[]]> = {
   ],
   小鸟: [
     '吃下浆果，飞出两格后寻找空地播种。每天最多种一株，树冠间会留出空隙。',
-    ['携种', '播种'],
+    ['携种', '播种', '筑巢'],
   ],
   河狸: [
     '吃青草和浆果。会在树旁拾枝，前往河边筑坝，让旁边的空地变成池塘。世界里最多保留三座木坝。',
     ['拾枝', '运枝', '筑坝'],
   ],
-  松鼠: ['喜欢林地与浆果。试着在树下留一点食物。', ['躲避']],
+  松鼠: [
+    '在沙盒的秋天，给它身旁留一颗浆果和一块空地。没被吃掉的冬粮可能在春天发芽。',
+    ['躲避', '藏果'],
+  ],
 }
 
 export function fieldGuide(game: Game) {
@@ -84,11 +99,13 @@ export function fieldGuide(game: Game) {
 }
 
 export function storybook(
-  a: Animal,
+  a: Life,
   clips: Clip[],
   watch: (clip: Clip) => void,
+  family: () => void,
 ) {
-  const pages = a.Sketches ?? []
+  const pages = [...(a.Sketches ?? [])]
+  if (a.FirstPage) pages.push(a.FirstPage)
   const book = element('div', '')
   book.className = 'book'
   let index = 0
@@ -114,6 +131,7 @@ export function storybook(
     )
     book.replaceChildren(
       element('h2', a.Name + ' · Life Story'),
+      element('strong', chapter(s)),
       element('p', formatTime(s.Tick) + '　' + s.Season + '季 · ' + s.Weather),
       illustration(s),
       element('blockquote', s.Line),
@@ -126,7 +144,11 @@ export function storybook(
           (m) => m.Name === a.Name && s.Line.endsWith('我' + m.Line),
         ),
     )
+    if ('Reason' in a)
+      book.append(element('p', formatTime(a.Tick) + ' · ' + a.Reason))
+    book.append(action('收藏绘本 · 下载长图', () => exportBook(a, pages)))
     if (clip) book.append(action('▶ 回放这一刻', () => watch(clip)))
+    book.append(action('查看家族树', family))
   }
   turn()
   return book
@@ -152,11 +174,12 @@ export function album(
   world: World,
   game: Game,
   image?: string,
-  names?: string[],
+  subjects?: Animal[],
 ) {
   const gallery = element('div', '')
   gallery.append(
     element('h2', world.name + ' · 相册'),
+    trophies(world.id, game, subjects),
     element('p', '此浏览器为每个世界保留最近 12 张照片。点击照片可下载 PNG。'),
   )
   let list: Photo[] = []
@@ -170,7 +193,8 @@ export function album(
           '季 · ' +
           game.Weather +
           (game.Wonder ? '　' + game.Wonder : ''),
-        subjects: names?.join('　') ?? '',
+        subjects:
+          subjects?.map((a) => a.Name + ' · ' + a.Action).join('　') ?? '',
       }
     : undefined
   try {

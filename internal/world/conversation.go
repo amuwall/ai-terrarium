@@ -59,6 +59,25 @@ func (m *Model) choose(ctx context.Context, topic, voice string, options []strin
 func (g *Game) answers(a *Animal, topic string) []string {
 	var lines []string
 	switch topic {
+	case "纪录片旁白":
+		lines = append(lines, a.Name+"曾经到过"+g.habitat(a.Pos)+"。")
+		if a.Favourite != "" {
+			lines = append(lines, a.Name+"曾多次吃到"+a.Favourite+"。")
+		}
+		if a.RestSpot != 0 {
+			lines = append(lines, a.Name+"曾在"+location(a.RestSpot-1)+"安顿下来。")
+		}
+		if a.Lesson != nil {
+			lines = append(lines, a.Lesson.Teacher+"曾带"+a.Name+"认过路。")
+		}
+		if len(a.Parents) > 0 {
+			lines = append(lines, a.Name+"的双亲是"+strings.Join(a.Parents, "和")+"。")
+		}
+	case "这里发生了什么？":
+		n := g.today()
+		lines = append(lines, fmt.Sprintf("这里现在有 %d 只动物、%d 棵树和 %d 格深水。", len(g.Animals), n.Trees, n.Water))
+		lines = append(lines, n.Highlights...)
+		lines = append(lines, fmt.Sprintf("今天到现在，有 %d 只幼崽出生，%d 位伙伴离世。", n.Births, n.Deaths))
 	case "今天过得怎样？":
 		if a.Thought != "" {
 			lines = append(lines, a.Thought)

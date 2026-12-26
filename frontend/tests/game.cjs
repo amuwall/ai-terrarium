@@ -207,7 +207,7 @@ test('手账和图鉴展示真实记录，照片可下载并按世界隔离', as
   assert.equal(await p.locator('.book canvas').evaluate((c) => c.width), 126)
   await p.click('#back')
   await p.click('#guide')
-  assert.match(await p.innerText('#pages'), /4 \/ 8/)
+  assert.match(await p.innerText('#pages'), /4 \/ 12/)
   await p.click('#back')
   await p.click('#photo')
   await p.waitForSelector('#pages img')
@@ -753,4 +753,186 @@ test('同一步先筑坝再清空河道，回顾定位结局并保留原来的�
     .click()
   assert.match(await p.innerText('.captions'), /多了一方池塘/)
   assert.equal(await p.locator('.clips button.active').count(), 1)
+})
+
+test('纪录片自动运镜和退出保持选择、暂停及工具，摄影手册只统计镜头内动物', async (t) => {
+  const p = await open(t)
+  await p.click('#pause')
+  await p.click('#animals button:nth-child(2)')
+  const commands = []
+  p.on('request', (r) => {
+    if (r.method() === 'POST') commands.push(r.postDataJSON())
+  })
+  await p.click('#direct')
+  await p.waitForSelector('#subtitles')
+  assert.match(await p.innerText('#subtitles'), /小白|点点|赤尾|小青/)
+  assert.equal(await p.isVisible('#tools'), false)
+  await p.keyboard.press('Escape')
+  assert.equal(await p.isVisible('#subtitles'), false)
+  assert.equal(
+    await p.getAttribute('#animals button:nth-child(2)', 'aria-pressed'),
+    'true',
+  )
+  assert.match(await p.innerText('#pause'), /继续/)
+  await p.click('#follow')
+  await p.click('#photo')
+  await p.waitForSelector('#pages img')
+  assert.doesNotMatch(await p.innerText('#pages article p'), /四位伙伴/)
+  await p.click('#back')
+  await p.click('#zoom')
+  await p.click('#photo')
+  await p.waitForSelector('#pages img')
+  assert.match(await p.innerText('#pages article'), /新发现 · .*四位伙伴/)
+  await p.click('#back')
+  await p.click('#album')
+  assert.match(await p.innerText('#pages article'), /摄影手册\s+2 \/ 9/)
+  assert.deepEqual(commands, [])
+})
+
+test('枫叶山谷的松鼠藏果写入绘本，能导出长图并读档查看', async (t) => {
+  const p = await open(t)
+  await p.click('#world')
+  await p.selectOption('#mode', '枫叶山谷')
+  await p.click('#create')
+  await p.waitForSelector('#saves', { state: 'hidden' })
+  await p.click('#pause')
+  await command(p, '#step', '推进')
+  const g = await command(p, '#step', '推进')
+  assert.equal(g.Tiles[2], '藏果')
+  await p.click('#story')
+  await p.click('.cover')
+  await p.waitForSelector('.book')
+  assert.match(await p.innerText('.book blockquote'), /埋下/)
+  const download = p.waitForEvent('download')
+  await p.getByText('收藏绘本 · 下载长图').click()
+  const file = await download
+  assert.equal(file.suggestedFilename(), '栗子-Life Story.png')
+  const buffer = require('node:fs').readFileSync(await file.path())
+  assert.equal(buffer.readUInt32BE(16), 600)
+  assert.ok(buffer.readUInt32BE(20) > 900)
+  await p.reload()
+  await p.waitForSelector('#animals button')
+  await p.click('#pause')
+  await p.click('#family')
+  await p.getByText('翻开生命绘本').click()
+  assert.match(await p.innerText('.book blockquote'), /埋下/)
+})
+
+test('静观一天后可以逐帧查看年内变迁，不写入回放动作', async (t) => {
+  const p = await open(t)
+  await challenge(p, '无人干预')
+  await command(p, '#startWatch', '开始观察')
+  await p.click('#pause')
+  const g = await command(p, '#advanceDay', '静观一天')
+  await p.click('#nature')
+  await p.getByText('世界变迁 · 年度回顾').click()
+  await p.waitForSelector('.yearbook')
+  assert.match(await p.innerText('.yearbook strong'), /第 2 天/)
+  await p.locator('.yearbook input').press('Home')
+  assert.match(await p.innerText('.yearbook strong'), /第 1 天/)
+  await p.getByText('播放变迁').click()
+  await p.waitForFunction(
+    () => document.querySelector('.yearbook input').value === '1',
+  )
+  await p.getByText('‹ 回到自然志').click()
+  await p.waitForSelector('.almanac')
+  await p.click('#back')
+  const revision = await p.evaluate(
+    async () =>
+      (
+        await (
+          await fetch('/api/worlds/' + localStorage.world + '/game')
+        ).json()
+      ).Revision,
+  )
+  assert.equal(revision, g.Revision)
+})
+
+test('标题在深色背景上保持清晰，分类跳转可见，缩放时工具不遮挡地块', async (t) => {
+  const p = await open(t)
+  await p.click('#pause')
+  const contrast = await p.evaluate(() => {
+    const brightness = (s) =>
+      s
+        .match(/\d+/g)
+        .slice(0, 3)
+        .reduce((v, n, i) => {
+          const c = Number(n) / 255
+          return (
+            v +
+            [0.2126, 0.7152, 0.0722][i] *
+              (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+          )
+        }, 0.05)
+    return (
+      brightness(getComputedStyle(document.querySelector('nav b')).color) /
+      brightness(
+        getComputedStyle(document.querySelector('header')).backgroundColor,
+      )
+    )
+  })
+  assert.ok(contrast >= 4.5, 'title contrast ' + contrast)
+  await p.getByText('新伙伴', { exact: true }).click()
+  assert.ok(
+    await p.evaluate(() => {
+      const clip = document.getElementById('tools').getBoundingClientRect()
+      const fish = Array.from(document.querySelectorAll('#tools button'))
+        .find((b) => b.textContent === '小鱼')
+        .getBoundingClientRect()
+      return fish.left >= clip.left - 1 && fish.right <= clip.right + 1
+    }),
+  )
+  await p.click('#plus')
+  const map = await p.locator('#landscape').boundingBox(),
+    lens = await p.locator('#lens').boundingBox()
+  assert.ok(lens.y + lens.height <= map.y)
+})
+
+test('纪录片中拖动不改变退出后的手动镜头', async (t) => {
+  const p = await open(t)
+  await p.click('#pause')
+  await p.click('#plus')
+  const canvas = p.locator('#landscape canvas')
+  const inspect = async () => {
+    await p.waitForTimeout(200)
+    await canvas.click()
+    return p.innerText('#hint')
+  }
+  const before = await inspect()
+  assert.match(before, /第 .* 列第 .* 行/)
+  await p.click('#direct')
+  await p.waitForSelector('#subtitles')
+  const box = await canvas.boundingBox()
+  const y = box.y + box.height / 2
+  await p.mouse.move(box.x + box.width / 2, y)
+  await p.mouse.down()
+  await p.mouse.move(box.x + box.width * 0.8, y, { steps: 12 })
+  await p.mouse.up()
+  await p.keyboard.press('Escape')
+  assert.equal(await inspect(), before)
+  assert.equal(await p.innerText('#zoom'), '2×')
+})
+
+test('秋日储粮按快门时的季节判定，即使入冬仍保留藏果动作', async (t) => {
+  const p = await open(t)
+  for (const season of ['冬', '秋']) {
+    await p.route('**/game', async (route) => {
+      const response = await route.fetch()
+      const g = await response.json()
+      g.Tick = season === '冬' ? 720 : 719
+      g.Season = season
+      g.Weather = season === '冬' ? '雪' : '风暴'
+      Object.assign(g.Animals[0], { Kind: '松鼠', Action: '藏果' })
+      await route.fulfill({ response, json: g })
+    })
+    await p.reload()
+    await p.waitForSelector('#animals button')
+    await p.click('#pause')
+    await p.click('#photo')
+    await p.waitForSelector('#pages img')
+    const badges = await p.locator('#pages article .seen').allTextContents()
+    assert.equal(badges.includes('秋日储粮'), season === '秋')
+    await p.click('#back')
+    await p.unroute('**/game')
+  }
 })

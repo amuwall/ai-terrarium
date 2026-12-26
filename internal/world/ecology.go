@@ -158,6 +158,10 @@ func (g *Game) population() {
 		for name := range friends {
 			if !alive[name] {
 				delete(friends, name)
+				delete(g.Animals[i].LastAdjacent, name)
+				if len(g.Animals[i].LastAdjacent) == 0 {
+					g.Animals[i].LastAdjacent = nil
+				}
 			}
 		}
 	}

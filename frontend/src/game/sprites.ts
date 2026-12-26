@@ -14,6 +14,17 @@ const palette: Record<string, string> = {
   t: '#a66b41',
 }
 const art: Record<string, string> = {
+  小鱼: '       oo/ #   #####/ #b##yyoyo#/  #byyww#y#/ #b##owyyo#/ #   #####/       oo',
+  刺猬: '    # # #/  ##t#t#t#/ #t#t#t#t##/##t#t#t#sss#/ #t#t#ssw#w#/##t#tsswwww##/ #tttsswwwp#/  #########/   ##  ##',
+  猫头鹰:
+    ' #       #/ #t#####t#/ #ttttttt#/##wwwtwww##/#tw#wyw#wt#/#ttwsyswtt#/#ttsswsstt#/ #tswswst#/  #######/   y   y',
+  梅花鹿:
+    '       t  t/      tt tt/    #  t t  #/    #t#####t#/ #   #ttttt#/ #t###ttt#ts#/  #twtttsssw##/  #ttwtst###/  #tsssst#/  #t####t#/  #t#  #t#/  ##   ##',
+  兔洞: '     g  g/   tttdtt/  tttttttt/ tt#####ttt/tt#######ttt/tt#######ttt/ dggttgttgd',
+  鸟巢: ' t  ww bb  t/  ttwwbbttt/ ttottotott/  tttotott/   ######',
+  藏果: '    gg/    dt/   tttt/  ttottt/ ddttttdd',
+  冬粮: '   ww  ww/   rrr rr/  ryrtrrrt/ ttttottww/  ttttttt',
+  灌丛: '      gg/   ggllgg/  glggggdgg/ gggddggglgg/ dggggddgggd/  ddddddddd',
   蜜蜂: '    ##  ##/   #ww##ww#/   #wb#bw#/  ########/ #ty#yy#wy#/#tyy#yy#y##/ #ty#yy#yy#/  ########/   #  #',
   小鸟: '       ###/      #bbb#/     #bw#b#/ #  ##bbbbb#oo/#b##bbbbww#/ #buddbwww#/  ##bbwww#/   ######/    o  o',
   河狸: '      ## ##/     #tt#tt#/    #ttttttt#/ ## #tttt#tt#/##t##tttttss##/#tt##tttsssw#/ ##t#tttsssww/   #tttttts#/    ##tt#t#/      ## ##',
@@ -39,6 +50,26 @@ const art: Record<string, string> = {
   清除: '   ###/  #ww#/ #ww#/ #p#/  #',
 }
 const coats: Record<string, [string, string][]> = {
+  小鱼: [
+    ['#7ccefa', '#487ccc'],
+    ['#ffa990', '#df5755'],
+    ['#9ee1cc', '#229c86'],
+  ],
+  刺猬: [
+    ['#795455', '#f9bf98'],
+    ['#bb7549', '#ffdea8'],
+    ['#616077', '#c4becd'],
+  ],
+  猫头鹰: [
+    ['#78617b', '#ced3fb'],
+    ['#a59588', '#eee3bd'],
+    ['#bf743e', '#fcd994'],
+  ],
+  梅花鹿: [
+    ['#cf7d45', '#ffde9e'],
+    ['#815148', '#e3b082'],
+    ['#a99481', '#fbf1dd'],
+  ],
   蜜蜂: [
     ['#ffaf3a', '#9a5340'],
     ['#fff59a', '#643f48'],
@@ -85,6 +116,10 @@ export function sprite(kind: string, variant = 0) {
   if (variant && coats[kind]) {
     const [base, trim] = coats[kind][variant - 1]
     const keys: Record<string, string> = {
+      小鱼: 'yo',
+      刺猬: 'ts',
+      梅花鹿: 'ts',
+      猫头鹰: 'ts',
       兔子: 'ws',
       狐狸: 'or',
       松鼠: 'ot',
@@ -123,13 +158,18 @@ export const animals = [
   '蜜蜂',
   '小鸟',
   '河狸',
+  '小鱼',
+  '刺猬',
+  '猫头鹰',
+  '梅花鹿',
 ]
-export const flying = (kind: string) => ['蝴蝶', '蜜蜂', '小鸟'].includes(kind)
+export const flying = (kind: string) =>
+  ['蝴蝶', '蜜蜂', '小鸟', '猫头鹰'].includes(kind)
 
 // Idle, stride, feeding and curled-up rest share one 16px frame grid.
 export function poses(kind: string, variant: number) {
   const sheet = document.createElement('canvas')
-  sheet.width = 80
+  sheet.width = poseCount * 16
   sheet.height = 16
   const ctx = sheet.getContext('2d')!
   ctx.imageSmoothingEnabled = false
@@ -171,5 +211,85 @@ export function poses(kind: string, variant: number) {
     ctx.fillStyle = '#fff3b7'
     ctx.fillRect(74, 11, 3, 3)
   } else ctx.drawImage(base, 66, 0, 12, 16)
+  // Three extra cels for the characteristic movement of each species.
+  for (let i = 0; i < 3; i++) {
+    ctx.save()
+    ctx.translate((5 + i) * 16, 0)
+    const n = i + 1
+    const ink = (x: number, y: number, w: number, h: number, c: string) => {
+      ctx.fillStyle = palette[c]
+      ctx.fillRect(x, y, w, h)
+    }
+    ctx.drawImage(base, 0, 0)
+    switch (kind) {
+      case '兔子':
+        ctx.clearRect(0, 0, 16, 8)
+        ctx.drawImage(base, 0, 0, 16, 8, -n, n, 16, 8 - n)
+        ink(9, 12 - n, 3, 2, 's')
+        ink(9, 12 - n, 2, 1, 'w')
+        break
+      case '青蛙':
+        ink(6, 10, 4, n + 1, 'p')
+        ink(7, 10 + n, 2, 1, 'r')
+        break
+      case '小鸟':
+      case '猫头鹰':
+        ink(2, 10 - n * 2, 3, n * 2 + 1, kind === '小鸟' ? 'b' : 't')
+        ink(1, 9 - n * 2, 2, 2, '#')
+        ink(3, 11 - n, 3, 1, 'w')
+        break
+      case '蝴蝶':
+      case '蜜蜂':
+        ctx.clearRect(0, 0, 16, 16)
+        if (kind === '蝴蝶') ctx.drawImage(base, n, 0, 16 - 2 * n, 16)
+        else {
+          ctx.drawImage(base, 0, 9, 16, 7, 0, 9, 16, 7)
+          ctx.drawImage(base, 0, 0, 16, 9, 0, n, 16, 9 - n)
+        }
+        break
+      case '小鱼':
+      case '狐狸':
+      case '河狸':
+      case '松鼠':
+        ctx.clearRect(0, 0, 5, 16)
+        ctx.drawImage(base, 0, 0, 5, 16, 0, 1 - n, 5, 16)
+        if (kind === '松鼠') {
+          ink(9, 14 - n, 3, 2, 't')
+          ink(10, 13 - n, 2, 1, 'y')
+        }
+        break
+      case '刺猬':
+        ctx.clearRect(0, 0, 16, 16)
+        ctx.drawImage(base, n, n, 16 - n * 2, 16 - n)
+        ink(9, 9 + n, 3, 2, 't')
+        break
+      case '梅花鹿':
+        ctx.clearRect(7, 0, 9, 10)
+        ctx.drawImage(base, 7, 0, 9, 10, 7, n, 9, 10)
+        break
+    }
+    ctx.restore()
+  }
   return sheet
+}
+
+export const poseCount = 8
+export function pose(
+  kind: string,
+  action: string,
+  moving: boolean,
+  time: number,
+) {
+  const cycle = Math.floor(time / 130)
+  if (action === '休息' || action === '冬眠') return 3
+  if (['进食', '滤食', '捕食'].includes(action))
+    return kind === '青蛙'
+      ? [0, 5, 6, 7, 5, 0][cycle % 6]
+      : [0, 2, 2, 0][cycle % 4]
+  if (flying(kind) || kind === '小鱼') return [0, 5, 6, 7, 6, 5][cycle % 6]
+  if (moving) return [1, 0, 1, 4][cycle % 4]
+  if (action === '躲避') return 4
+  if (['筑坝', '挖洞', '藏果', '筑巢'].includes(action))
+    return [2, 5, 6, 7][cycle % 4]
+  return [4, 4, 5, 6, 7, 6, 5, 0][cycle % 36] ?? 0
 }

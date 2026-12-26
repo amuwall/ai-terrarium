@@ -47,6 +47,7 @@ func (m *Model) advise(ctx context.Context, g *Game) {
 	g.AI = "AI 暂不可用 · 本地模拟"
 	profile := *a
 	profile.Sketches = nil
+	profile.FirstPage = nil
 	facts := map[string]any{"animal": profile, "tiles": g.Tiles, "tick": g.Tick}
 	const prompt = `为动物生成性格，依据状态建议下一行动，选一条重要日记作为记忆，并为最新事件选择第一人称叙事结尾。只返回 JSON。Trait 为好奇、胆小、懒惰或活泼，Plan 为探索、觅食或休息，Memory 为 Diary 从零开始的整数索引，Ending 从“我想记住这一刻。”“真想再看看周围。”“我有点紧张。”“我很开心。”中选一句。`
 	var v advice

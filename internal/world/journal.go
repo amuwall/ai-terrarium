@@ -27,6 +27,11 @@ func (g *Game) illustrate(a *Animal) {
 			s.Subjects = append(s.Subjects, Subject{other.Name, other.Kind, i, other.Coat})
 		}
 	}
+	// Keep one opening scene after it would fall out of the rolling journal.
+	if len(a.Sketches) == 12 && a.FirstPage == nil {
+		first := a.Sketches[11]
+		a.FirstPage = &first
+	}
 	a.Sketches = append([]Sketch{s}, a.Sketches[:min(len(a.Sketches), 11)]...)
 }
 

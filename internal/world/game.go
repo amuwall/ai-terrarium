@@ -15,6 +15,8 @@ const (
 )
 
 type Game struct {
+	Snowprints              map[int]int `json:",omitempty"`
+	Plankton                map[int]int `json:",omitempty"`
 	Wonder                  string
 	Wonders                 map[string]int
 	Mode                    string
@@ -38,7 +40,12 @@ type Game struct {
 }
 
 type Animal struct {
-	Lesson *Lesson `json:",omitempty"`
+	FirstPage    *Sketch        `json:",omitempty"`
+	Gift         string         `json:",omitempty"`
+	LastAdjacent map[string]int `json:",omitempty"`
+	Meals        map[string]int `json:",omitempty"`
+	Favourite    string         `json:",omitempty"`
+	Lesson       *Lesson        `json:",omitempty"`
 	// All optional cell references on this line encode cell + 1.
 	Pollen, SeedFrom, RestSpot                       int
 	NextWork                                         int
@@ -185,7 +192,7 @@ func (g *Game) apply(c Command) error {
 		if c.Tool != "池塘" {
 			g.leaveTrace(p)
 		}
-	case "兔子", "狐狸", "青蛙", "蝴蝶", "松鼠", "蜜蜂", "小鸟", "河狸":
+	case "兔子", "狐狸", "青蛙", "蝴蝶", "松鼠", "蜜蜂", "小鸟", "河狸", "小鱼", "刺猬", "猫头鹰", "梅花鹿":
 		if (g.Mode == rabbits || g.Mode == winter) && g.Challenge != nil && g.Challenge.Status == running {
 			return ErrAction
 		}
@@ -203,6 +210,9 @@ func (g *Game) apply(c Command) error {
 }
 
 func passable(kind, t string) bool {
+	if kind == "小鱼" {
+		return water(t) || t == "浅滩"
+	}
 	return flies(kind) || (!tree(t) && (!water(t) || kind == "青蛙" || kind == "河狸"))
 }
 
@@ -218,6 +228,9 @@ func neighbors(p int) []int {
 
 func (g *Game) step() {
 	g.startFrame()
+	if (g.Tick+1)%Day == 0 {
+		g.closeDay()
+	}
 	g.Serial = max(g.Serial, len(g.Animals))
 	g.Tick++
 	// Clear expired penalties before any animal can lose another friend.
@@ -231,6 +244,7 @@ func (g *Game) step() {
 	}
 	damagedTrees := g.climate()
 	g.fadePaths()
+	g.succession()
 	if g.Tick%(Day/2) == 0 {
 		if g.Tick%Day == 0 {
 			g.record(nil, "晨光洒满草地")
@@ -267,6 +281,9 @@ func (g *Game) step() {
 	// A later predator can catch an animal that already acted this step.
 	g.discover(g.Animals)
 	g.population()
+	if g.Challenge == nil {
+		g.trackReunions()
+	}
 	g.census()
 	g.skyEvent()
 	g.checkChallenge(true)

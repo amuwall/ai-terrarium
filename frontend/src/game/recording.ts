@@ -1,6 +1,6 @@
 import type { Frame } from '../api/worlds'
 import { horizon, atmosphere } from './sky'
-import { flying, poses } from './sprites'
+import { flying, poses, pose as animalPose } from './sprites'
 import { terrain } from './terrain'
 import { lifeStage } from './time'
 
@@ -30,10 +30,10 @@ export function recording(canvas: HTMLCanvasElement) {
     const f = frames[index],
       next = frames[index + 1]
     if (previous !== f) {
-      horizon(brush, f.Season)
+      horizon(brush, f.Season, f.Tick)
       brush.save()
       brush.translate(0, 50)
-      terrain(brush, f.Tiles, 16, f.Season, f.Trails)
+      terrain(brush, f.Tiles, 16, f.Season, f.Trails, f.Tick, f.Snowprints)
       brush.restore()
       previous = f
     }
@@ -82,11 +82,10 @@ export function recording(canvas: HTMLCanvasElement) {
       const key = a.Kind + a.Coat
       if (!sheets.has(key)) sheets.set(key, poses(a.Kind, a.Coat))
       const { x, y, step, moving, flip } = position(a)
-      const rest = a.Action === '休息',
+      const rest = a.Action === '休息' || a.Action === '冬眠',
         eating = a.Action === '进食' || a.Action === '捕食'
       const fly = flying(a.Kind) && !rest && !eating
-      const stride = Math.floor(time / 240) % 2
-      const pose = rest ? 3 : eating ? stride * 2 : moving || fly ? stride : 0
+      const pose = animalPose(a.Kind, a.Action, moving, time)
       const size = lifeStage(a.Age) === '幼年' ? 16 : 18
       const lift = fly ? 3 : Math.round(Math.sin(Math.PI * step) * 3)
       ctx.fillStyle = '#24534355'

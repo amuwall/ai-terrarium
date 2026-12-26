@@ -1,6 +1,8 @@
 import './style.css'
 import './notebook.css'
-import { illustration } from './game/terrain'
+import { yearbook } from './yearbook'
+import { director } from './game/director'
+import { illustration, terrain } from './game/terrain'
 import { formatTime, lifeStage, ticksPerDay } from './game/time'
 import * as api from './api/worlds'
 import { startScene } from './game/meadow'
@@ -35,7 +37,31 @@ function lastWorld() {
   }
 }
 
-function recentWorlds(): api.World[] {
+type RecentWorld = api.World & { picture?: string }
+function postcard(game: api.Game) {
+  const canvas = element('canvas')
+  canvas.width = 288
+  canvas.height = 162
+  const ctx = canvas.getContext('2d')!
+  terrain(
+    ctx,
+    game.Tiles,
+    16,
+    game.Season,
+    game.Trails,
+    game.Tick,
+    game.Snowprints,
+  )
+  for (const a of game.Animals)
+    ctx.drawImage(
+      sprite(a.Kind, a.Coat),
+      (a.Pos % 16) * 18 + 1,
+      Math.floor(a.Pos / 16) * 18 + 1,
+    )
+  return canvas.toDataURL()
+}
+
+function recentWorlds(): RecentWorld[] {
   try {
     const data: unknown = JSON.parse(localStorage.getItem('recent') || '[]')
     if (Array.isArray(data))
@@ -151,9 +177,43 @@ const toolButtons = toolsList.map((k) =>
     tools()
   }),
 )
-el('tools').replaceChildren(...toolButtons)
+const rack = el('tools')
+rack.replaceChildren(...toolButtons)
+const categories = [
+  ['互动', '观察'],
+  ['种植', '青草'],
+  ['动物', '兔子'],
+  ['新伙伴', '小鱼'],
+]
+for (const [label, first] of categories) {
+  const b = action(label, () => {
+    const target = toolButtons[toolsList.indexOf(first)]
+    rack.scrollLeft = target.offsetLeft
+    target.focus({ preventScroll: true })
+  })
+  el('categories').append(b)
+}
+el('moreTools').onclick = () => {
+  rack.scrollLeft =
+    rack.scrollLeft + rack.clientWidth >= rack.scrollWidth - 1
+      ? 0
+      : rack.scrollLeft + rack.clientWidth - 32
+}
+function updateRack() {
+  const last = rack.scrollLeft + rack.clientWidth >= rack.scrollWidth - 1
+  const arrow = el('moreTools')
+  arrow.textContent = last ? '‹' : '›'
+  arrow.setAttribute('aria-label', last ? '回到工具栏开头' : '向后浏览工具')
+}
+rack.onscroll = updateRack
+new ResizeObserver(updateRack).observe(rack)
 
 const tips: Record<string, string> = {
+  小鱼: '放进深水或浅滩。小鱼在深水滤食，浮游生物每半天恢复。',
+  猫头鹰: '喜欢白天休息，夜间飞出树林捕虫。',
+  梅花鹿: '在草地放入两只，观察它们结伴活动。',
+  刺猬: '喜欢昆虫。冬季前把它喂饱，看看它如何冬眠。',
+  松鼠: '秋天在浆果附近放入松鼠，旁边留块空地给它藏果。',
   观察: '点击动物查看状态，点击地块查看资源',
   喂养: '点击饥饿的动物喂食',
   清除: '点击无人占用的地块清除资源',
@@ -173,7 +233,8 @@ function tools() {
   el('hint').textContent =
     state && isLocked(state)
       ? '观察期间无法改变世界。静观一天会逐步模拟并暂停。'
-      : (tips[tool] ?? '点击空地放置' + tool)
+      : (tool === '观察' ? '' : tool + ' · ') +
+        (tips[tool] ?? '点击空地放置' + tool)
 }
 const notebook = el('notebook') as HTMLDialogElement
 let reading = new AbortController()
@@ -214,7 +275,24 @@ async function page(
 }
 el('guide').onclick = () => void page(() => fieldGuide(state))
 el('album').onclick = () => void page(() => album(world, state))
-el('nature').onclick = () => void page(() => almanac(state))
+el('nature').onclick = openNature
+function openNature() {
+  void page(() => {
+    const book = almanac(state)
+    const open = action(
+      '世界变迁 · 年度回顾',
+      () =>
+        void page(async (signal) => {
+          const history = await api.archive(world.id, state.Revision, signal)
+          const view = yearbook(state, history, signal)
+          view.append(action('‹ 回到自然志', openNature))
+          return view
+        }),
+    )
+    book.querySelector('h2')!.after(open)
+    return book
+  })
+}
 el('results').onclick = () =>
   void page(async (signal) => {
     const archive = await api.archive(world.id, state.Revision, signal)
@@ -248,6 +326,7 @@ function relatives(archive: api.Archive, name?: string) {
       render()
       el('landscape').scrollIntoView({ block: 'nearest' })
     },
+    openStory,
   )
 }
 el('ask').onclick = () => {
@@ -262,20 +341,29 @@ el('ask').onclick = () => {
 function openStory(name: string) {
   void page(async (signal) => {
     const archive = await api.archive(world.id, state.Revision, signal)
-    const a = state.Animals.find((animal) => animal.Name === name)
-    if (!a) return relatives(archive, name)
-    const book = storybook(a, archive.Clips ?? [], (clip) => {
-      const controller = new AbortController()
-      signal.addEventListener('abort', () => controller.abort(), { once: true })
-      const back = action('‹ 回到手账', () => {
-        controller.abort()
-        el('pages').replaceChildren(book)
-      })
-      el('pages').replaceChildren(
-        back,
-        replay(archive, controller.signal, clip, a.Name),
-      )
-    })
+    const a =
+      state.Animals.find((animal) => animal.Name === name) ??
+      archive.Departed?.find((animal) => animal.Name === name)
+    if (!a?.Sketches?.length) return relatives(archive, name)
+    const book = storybook(
+      a,
+      archive.Clips ?? [],
+      (clip) => {
+        const controller = new AbortController()
+        signal.addEventListener('abort', () => controller.abort(), {
+          once: true,
+        })
+        const back = action('‹ 回到手账', () => {
+          controller.abort()
+          el('pages').replaceChildren(book)
+        })
+        el('pages').replaceChildren(
+          back,
+          replay(archive, controller.signal, clip, a.Name),
+        )
+      },
+      () => openFamily(a.Name),
+    )
     return book
   })
 }
@@ -290,15 +378,16 @@ el('photo').onclick = () => {
   clearTimeout(timer)
   const frame = state,
     source = world
-  scene.capture((image, names) => {
+  scene.capture((image, subjects) => {
     shooting = false
-    read(album(source, frame, image, names))
+    read(album(source, frame, image, subjects))
   })
 }
 let zoom = 1
 function magnify(value: number) {
   zoom = Math.max(1, Math.min(4, value))
   scene.zoom(zoom)
+  el('view').classList.toggle('closeup', zoom > 1)
   el('zoom').textContent = zoom + '×'
   if (following) {
     following = false
@@ -310,9 +399,25 @@ function magnify(value: number) {
 el('plus').onclick = () => magnify((following ? 2 : zoom) + 1)
 el('minus').onclick = () => magnify((following ? 2 : zoom) - 1)
 el('zoom').onclick = () => magnify(1)
+const subtitles = el('subtitles')
+const film = director(subtitles)
+function direct(on: boolean) {
+  subtitles.hidden = !on
+  el('direct').setAttribute('aria-pressed', String(on))
+  el('direct').textContent = on ? '停止运镜' : '纪录片'
+  if (on) film.focus(world.id, state, performance.now())
+  else film.stop()
+  scene.direct(on ? (time) => film.focus(world.id, state, time) : undefined)
+}
+el('direct').onclick = () => {
+  if (!state) return
+  if (!document.body.classList.contains('quiet')) toggleQuiet()
+  direct(!!subtitles.hidden)
+}
 function toggleQuiet() {
   const quiet = document.body.classList.toggle('quiet')
   scene.quiet(quiet)
+  if (!quiet) direct(false)
   el('quiet').textContent = quiet ? '退出欣赏' : '欣赏'
 }
 el('quiet').onclick = toggleQuiet
@@ -342,6 +447,12 @@ function thought(a: api.Animal) {
   if (state.Tick < a.GriefUntil) return '我有点想念' + a.Missed + '。'
   if (a.Thought) return a.Thought
   switch (a.Action) {
+    case '冬眠':
+      return '等春天暖起来再叫我吧。'
+    case '滤食':
+      return '水里漂着一口一口的小点心。'
+    case '结伴':
+      return '等等我，我也来了！'
     case '休息':
       return '有些累了，歇一会儿吧。'
     case '进食':
@@ -350,7 +461,16 @@ function thought(a: api.Animal) {
     case '追踪猎物':
       return '我在找猎物的踪迹。'
     case '觅食':
-      return '肚子饿了，去找点吃的。'
+      return (
+        (
+          {
+            胆小: '先看看四周，再去找吃的。',
+            活泼: '开饭啦，快跑几步！',
+            好奇: '今天会找到什么好吃的呢？',
+            懒惰: '要是食物就在脚边就好了。',
+          } as Record<string, string>
+        )[a.Trait] ?? '肚子饿了，去找点吃的。'
+      )
     case '靠近同伴':
     case '陪伴':
       return '想和同伴待在一起。'
@@ -375,6 +495,7 @@ function render(entering = false) {
   el('thought').textContent = animal
     ? animal.Name + '　「' + thought(animal) + '」'
     : ''
+  el('view').classList.toggle('closeup', zoom > 1 || following)
   scene.draw(state, selected, following)
   el('climate').textContent =
     (state.Season || '春') +
@@ -464,6 +585,7 @@ function renderAnimal(a: api.Animal | undefined) {
   detail.textContent = [
     lifeStage(a.Age),
     a.Goal || '观察环境',
+    a.Favourite && '偏爱 · ' + a.Favourite,
     a.Lesson &&
       '家传地点 · ' +
         coordinate(a.Lesson.Cell) +
@@ -473,6 +595,7 @@ function renderAnimal(a: api.Animal | undefined) {
         (a.Lesson.Visited ? '，已回访' : '') +
         '）',
     a.RestSpot > 0 && '睡窝 · ' + coordinate(a.RestSpot - 1),
+    a.Gift && '送给你 · ' + a.Gift,
     a.Twig && '正带着树枝',
     a.SeedFrom > 0 && '正带着种子',
     a.Pollen > 0 && '正带着花粉',
@@ -483,7 +606,11 @@ function renderAnimal(a: api.Animal | undefined) {
   ]
     .filter(Boolean)
     .join('　')
-  info.replaceChildren(head, age, detail)
+  const face = sprite(a.Kind, a.Coat)
+  face.className = 'portrait'
+  face.title = a.Mood >= 75 ? '心情很好' : a.Mood < 40 ? '需要关心' : '心情平静'
+  face.dataset.mood = a.Mood >= 75 ? 'happy' : a.Mood < 40 ? 'low' : 'calm'
+  info.replaceChildren(face, head, age, detail)
   for (const [key, v] of Object.entries({
     生命: a.Health,
     饥饿: a.Hunger,
@@ -547,7 +674,7 @@ function renderLog(a: api.Animal | undefined) {
     open.className = 'cover'
     open.append(
       illustration(a.Sketches[0]),
-      '翻开手账 · ' + a.Sketches.length + ' 幅',
+      '翻开手账 · ' + (a.Sketches.length + Number(!!a.FirstPage)) + ' 幅',
     )
     open.onclick = () => openStory(a.Name)
     el('log').prepend(open)
@@ -640,6 +767,7 @@ async function enter(id?: number) {
     el('paths').setAttribute('aria-pressed', 'false')
     logTab = 'events'
     tool = '观察'
+    rack.scrollLeft = 0
     magnify(1)
     el('error').textContent = ''
     el('world').textContent = world.name + ' ▾'
@@ -677,10 +805,21 @@ el('challenges').onclick = () => openSaves(true)
 function openSaves(challenge: boolean) {
   if (shooting) return
   clearTimeout(timer)
+  const current = recent.find((w) => w.id === world?.id)
+  if (current && state) current.picture = postcard(state)
   el('recent').replaceChildren(
     ...recent.map((w) => {
       const b = document.createElement('button')
       b.textContent = '#' + w.id + ' · ' + w.name
+      if (
+        typeof w.picture === 'string' &&
+        w.picture.startsWith('data:image/png;base64,')
+      ) {
+        const thumb = element('img')
+        thumb.src = w.picture
+        thumb.alt = ''
+        b.prepend(thumb)
+      }
       b.type = 'button'
       b.onclick = () => void enter(w.id)
       return b

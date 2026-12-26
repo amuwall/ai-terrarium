@@ -1,7 +1,7 @@
 package world
 
 func flies(kind string) bool {
-	return kind == "蝴蝶" || kind == "小鸟" || kind == "蜜蜂"
+	return kind == "蝴蝶" || kind == "小鸟" || kind == "蜜蜂" || kind == "猫头鹰"
 }
 
 func distance(a, b int) int {
@@ -22,6 +22,9 @@ func (g *Game) emptyBank(p, standing int) int {
 // Food is consumed only by feedAtCurrentSite. Carrying pollen or a seed is
 // evidence of an actual meal, including when that meal was on tile zero.
 func (g *Game) tendHabitat(a *Animal) bool {
+	if g.Challenge == nil && (g.settle(a) || g.cacheFruit(a) || g.herd(a)) {
+		return true
+	}
 	switch a.Kind {
 	case "蜜蜂":
 		return g.pollinate(a)
@@ -175,9 +178,11 @@ func (g *Game) engineer(a *Animal) bool {
 
 func (g *Game) preferred(a *Animal, p int) bool {
 	switch a.Kind {
+	case "小鱼":
+		return water(g.Tiles[p]) && g.Tick >= g.Plankton[p]
 	case "青蛙", "河狸":
 		return water(g.Tiles[p])
-	case "小鸟", "松鼠":
+	case "小鸟", "松鼠", "刺猬", "猫头鹰":
 		return g.habitat(p) == "林地"
 	case "蜜蜂", "蝴蝶":
 		return g.Tiles[p] == "鲜花"
@@ -187,13 +192,27 @@ func (g *Game) preferred(a *Animal, p int) bool {
 }
 
 func (g *Game) walk(a *Animal) {
-	if flies(a.Kind) || water(g.Tiles[a.Pos]) {
+	if flies(a.Kind) || a.Kind == "小鱼" || water(g.Tiles[a.Pos]) {
 		return
+	}
+	if g.Season == "冬" && g.Tiles[a.Pos] != "浅滩" && g.Tiles[a.Pos] != "木坝" {
+		if g.Snowprints == nil {
+			g.Snowprints = make(map[int]int)
+		}
+		g.Snowprints[a.Pos] = g.Tick
 	}
 	g.Trails[a.Pos] = min(9, g.Trails[a.Pos]+1)
 }
 
 func (g *Game) fadePaths() {
+	for p, step := range g.Snowprints {
+		if g.Season != "冬" || g.Tick-step >= Day/6 {
+			delete(g.Snowprints, p)
+		}
+	}
+	if len(g.Snowprints) == 0 {
+		g.Snowprints = nil
+	}
 	if g.Tick%(Day/2) != 0 {
 		return
 	}
